@@ -70,7 +70,10 @@ class SyncOrdersJob implements ShouldQueue
 
         $orderPayload = $this->buildOrderPayload($orders, $oracle);
         $shiftPayload = $shiftSessions->map(function ($session) {
-            return (array) $session;
+            $payload = (array) $session;
+            unset($payload['rn'], $payload['RN']);
+
+            return $payload;
         })->values()->toArray();
 
         $orderIds = $orders->pluck('id')->values()->all();
@@ -204,9 +207,11 @@ class SyncOrdersJob implements ShouldQueue
 
         return $orders->map(function ($order) use ($details, $additionalDetails, $kitchenStatuses) {
             $key = (string) $order->id;
+            $orderPayload = (array) $order;
+            unset($orderPayload['rn'], $orderPayload['RN']);
 
             return [
-                'order' => (array) $order,
+                'order' => $orderPayload,
                 'order_details' => $details[$key] ?? [],
                 'additional_details' => $additionalDetails[$key] ?? [],
                 'kitchen_status' => $kitchenStatuses[$key] ?? [],

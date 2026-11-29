@@ -55,11 +55,6 @@ class RepairBranchOrderIds extends Command
     {
         $branchId = (int) $this->option('branch');
 
-        if ($branchId < 5 || $branchId > 16) {
-            $this->error('The branch must be between 5 and 16.');
-            return 1;
-        }
-
         try {
             $startDate = $this->parseDateOption('start-date');
             $endDate = $this->parseDateOption('end-date');

@@ -40,6 +40,7 @@ use App\CentralLogics\OrderLogic;
 use App\Models\DeliveryManWallet;
 use App\Models\WalletTransaction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use App\Mail\OrderVerificationMail;
 use App\Models\NotificationMessage;
 use App\Models\NotificationSetting;
@@ -91,14 +92,86 @@ class Helpers
         return (bool) BusinessSetting::where(['key' => 'schedule_order'])->first()->value;
     }
 
-    public static function generateGlobalId($restaurantId)
+    /**
+     * Generate a 19-digit numeric ID that is namespaced by the branch ID.
+     *
+     * Branch databases are synced into one live database, so checking only
+     * the local orders table is not enough. The branch ID must therefore be
+     * part of every generated ID and must be globally unique across branches.
+     * The leading 7 keeps the value at 19 digits. Two digits are reserved
+     * for the branch namespace (current branches are 05 through 16); the
+     * remaining 16 digits provide the local ID space.
+     *
+     * @param int|string $branchId
+     * @param string $scope
+     * @return string
+     * @throws \InvalidArgumentException
+     * @throws \Random\RandomException
+     */
+    public static function generateGlobalId($branchId, string $scope = 'orders')
     {
-        do {
-            $randomPart = str_pad(rand(0, 99999999), 8, '0', STR_PAD_LEFT);
-            $globalId = $randomPart . $restaurantId;
-        } while (Order::where('id', $globalId)->exists());
+        $tableByScope = [
+            'orders' => ['table' => 'orders', 'column' => 'id'],
+            'order_details' => ['table' => 'order_details', 'column' => 'id'],
+            'kitchen_order_status_logs' => ['table' => 'kitchen_order_status_logs', 'column' => 'id'],
+            'pos_order_additional_dtl' => ['table' => 'pos_order_additional_dtl', 'column' => 'id'],
+            'sale_customers' => ['table' => 'tbl_sale_customer', 'column' => 'customer_id'],
+            'shift_sessions' => ['table' => 'shift_sessions', 'column' => 'session_id'],
+        ];
 
-        return $globalId;
+        if (!isset($tableByScope[$scope])) {
+            throw new \InvalidArgumentException('Invalid global ID scope.');
+        }
+
+        if (!is_numeric($branchId) || (int) $branchId < 1 || (int) $branchId > 99) {
+            throw new \InvalidArgumentException('A valid branch ID is required to generate a global ID.');
+        }
+
+        $branchId = (int) $branchId;
+        $branchPart = str_pad((string) $branchId, 2, '0', STR_PAD_LEFT);
+
+        $connection = DB::connection();
+
+        if (!$connection->getSchemaBuilder()->hasTable('global_id_reservations')) {
+            throw new \RuntimeException(
+                'global_id_reservations table is required before generating global IDs.'
+            );
+        }
+
+        // The reservation primary key closes the exists()-then-insert race.
+        // A database row is reserved before the caller inserts its order or
+        // child record, so a second concurrent request must retry.
+        $attempt = 0;
+        while ($attempt < 25) {
+            $attempt++;
+            $randomPart = str_pad((string) random_int(0, 9999999999), 10, '0', STR_PAD_LEFT);
+            $globalId = '7' . $branchPart . $randomPart;
+
+            if ($connection->table($tableByScope[$scope]['table'])
+                ->where($tableByScope[$scope]['column'], $globalId)
+                ->exists()) {
+                continue;
+            }
+
+            try {
+                $connection->table('global_id_reservations')->insert([
+                    'global_id' => $globalId,
+                    'branch_id' => $branchId,
+                    'scope' => $scope,
+                    'created_at' => now(),
+                ]);
+
+                return $globalId;
+            } catch (QueryException $exception) {
+                // ORA-00001 means another request reserved the same random
+                // value. Any other database error must be surfaced.
+                if (strpos($exception->getMessage(), 'ORA-00001') === false) {
+                    throw $exception;
+                }
+            }
+        }
+
+        throw new \RuntimeException('Could not reserve a unique global ID after multiple attempts.');
     }
 
     public static function variation_price($product, $variations, $partnerId = null)

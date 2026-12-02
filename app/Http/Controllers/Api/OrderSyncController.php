@@ -48,6 +48,8 @@ class OrderSyncController extends Controller
         try {
             foreach ($orders as $data) {
                 try {
+                    $data['order'] = $this->withoutOraclePaginationColumn($data['order']);
+
                     DB::connection('oracle')->transaction(function () use ($data, &$orderIds, &$syncedCount) {
                         DB::connection('oracle')
                             ->table('orders')
@@ -108,6 +110,8 @@ class OrderSyncController extends Controller
             if (!empty($shiftSessions)) {
                 foreach ($shiftSessions as $session) {
                     try {
+                        $session = $this->withoutOraclePaginationColumn($session);
+
                         DB::connection('oracle')
                             ->table('shift_sessions')
                             ->updateOrInsert(
@@ -203,6 +207,8 @@ class OrderSyncController extends Controller
         DB::connection('oracle')->beginTransaction();
 
         try {
+            $data['order'] = $this->withoutOraclePaginationColumn($data['order']);
+
             DB::connection('oracle')
                 ->table('orders')
                 ->updateOrInsert(
@@ -249,6 +255,8 @@ class OrderSyncController extends Controller
 
             if (!empty($shiftSessions)) {
                 foreach ($shiftSessions as $session) {
+                    $session = $this->withoutOraclePaginationColumn($session);
+
                     DB::connection('oracle')
                         ->table('shift_sessions')
                         ->updateOrInsert(
@@ -285,5 +293,16 @@ class OrderSyncController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Yajra's Oracle pagination wrapper adds a temporary ROWNUM alias named
+     * "rn". It is not a real column in the destination tables.
+     */
+    private function withoutOraclePaginationColumn(array $data): array
+    {
+        unset($data['rn'], $data['RN']);
+
+        return $data;
     }
 }

@@ -58,15 +58,8 @@ class OrderSyncController extends Controller
                                 $data['order']
                             );
 
-                        if (!empty($data['order_details'])) {
-                            foreach ($data['order_details'] as $detail) {
-                                DB::connection('oracle')
-                                    ->table('order_details')
-                                    ->updateOrInsert(
-                                        ['id' => $detail['id']],
-                                        $detail
-                                    );
-                            }
+                        if (array_key_exists('order_details', $data) && is_array($data['order_details'])) {
+                            $this->syncOrderDetails($data['order']['id'], $data['order_details']);
                         }
 
                         if (!empty($data['additional_details'])) {
@@ -216,15 +209,8 @@ class OrderSyncController extends Controller
                     $data['order']
                 );
 
-            if (!empty($data['order_details'])) {
-                foreach ($data['order_details'] as $detail) {
-                    DB::connection('oracle')
-                        ->table('order_details')
-                        ->updateOrInsert(
-                            ['id' => $detail['id']],
-                            $detail
-                        );
-                }
+            if (array_key_exists('order_details', $data) && is_array($data['order_details'])) {
+                $this->syncOrderDetails($data['order']['id'], $data['order_details']);
             }
 
             if (!empty($data['additional_details'])) {
@@ -304,5 +290,43 @@ class OrderSyncController extends Controller
         unset($data['rn'], $data['RN']);
 
         return $data;
+    }
+
+    /**
+     * Replace the target detail set with the complete detail set from the source.
+     *
+     * Order edits create new detail IDs. Upserting the new IDs alone leaves the
+     * old IDs on the live database, so the target must remove rows for this order
+     * that are no longer present in the source payload.
+     */
+    private function syncOrderDetails($orderId, array $details): void
+    {
+        $oracle = DB::connection('oracle');
+        $detailIds = [];
+
+        foreach ($details as $detail) {
+            if (!array_key_exists('id', $detail)) {
+                throw new \InvalidArgumentException('Every order detail must contain an id.');
+            }
+
+            $oracle
+                ->table('order_details')
+                ->updateOrInsert(
+                    ['id' => $detail['id']],
+                    $detail
+                );
+
+            $detailIds[] = (string) $detail['id'];
+        }
+
+        $staleDetails = $oracle
+            ->table('order_details')
+            ->where('order_id', $orderId);
+
+        if ($detailIds) {
+            $staleDetails->whereNotIn('id', $detailIds);
+        }
+
+        $staleDetails->delete();
     }
 }

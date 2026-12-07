@@ -37,6 +37,7 @@ class FoodSyncController extends Controller
                 'addons' => [],
                 'categories' => [],
                 'options_list' => [],
+                'options_list_addons' => [],
             ];
 
             $foods = DB::connection('oracle')
@@ -193,6 +194,16 @@ class FoodSyncController extends Controller
                 ];
             }
 
+            $optionsListAddons = DB::connection('oracle')
+                ->table('options_list_addons')
+                ->get()
+                ->map(function ($row) {
+                    return (array) $row;
+                })
+                ->toArray();
+
+            $data['options_list_addons'] = $optionsListAddons;
+
             $partnerVariationOptionsCount = array_sum(array_map(function ($food) {
                 return count($food['partner_variation_options'] ?? []);
             }, $data['foods']));
@@ -203,6 +214,7 @@ class FoodSyncController extends Controller
                 'addons_count' => count($data['addons']),
                 'categories_count' => count($data['categories']),
                 'options_list_count' => count($data['options_list']),
+                'options_list_addons_count' => count($data['options_list_addons']),
                 'partner_variation_options_count' => $partnerVariationOptionsCount,
             ]);
 
@@ -214,6 +226,7 @@ class FoodSyncController extends Controller
                     'addons' => count($data['addons']),
                     'categories' => count($data['categories']),
                     'options_list' => count($data['options_list']),
+                    'options_list_addons' => count($data['options_list_addons']),
                     'partner_variation_options' => $partnerVariationOptionsCount,
                 ],
                 'cursor' => array_map(function ($item) {

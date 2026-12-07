@@ -113,4 +113,24 @@ class AddOn extends Model
     {
         return $this->belongsTo(\App\Models\Food::class);
     }
+
+    public function variationOptions()
+    {
+        return $this->belongsToMany(
+            VariationOption::class,
+            'variation_option_addons',
+            'addon_id',
+            'variation_option_id'
+        )->withTimestamps();
+    }
+
+    public function optionsLists()
+    {
+        return $this->belongsToMany(
+            OptionsList::class,
+            'options_list_addons',
+            'addon_id',
+            'options_list_id'
+        )->withTimestamps();
+    }
 }

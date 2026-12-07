@@ -406,7 +406,12 @@
                                                                                 @if (isset($variation['addons']) && is_array($variation['addons']) && count($variation['addons']) > 0)
                                                                                     <div
                                                                                         class="variation-addons-inline px-3 py-1">
-                                                                                        @foreach ($variation['addons'] as $addon)
+                                                                                        @foreach (collect($variation['addons'])->groupBy(fn ($addon) => $addon['option_id'] ?? '__legacy__') as $optionAddons)
+                                                                                            @php($optionHeading = collect($optionAddons)->pluck('option_name')->filter()->first())
+                                                                                            @if ($optionHeading)
+                                                                                                <span class="d-block text-primary font-weight-bold">{{ $optionHeading }}</span>
+                                                                                            @endif
+                                                                                            @foreach ($optionAddons as $addon)
                                                                                             <span
                                                                                                 class="d-block text-capitalize">
                                                                                                 <small class="text-muted">
@@ -417,6 +422,7 @@
                                                                                                 </small>
                                                                                             </span>
                                                                                             @php($total_variation_addon_price += $addon['price'] * $addon['quantity'])
+                                                                                            @endforeach
                                                                                         @endforeach
                                                                                     </div>
                                                                                 @endif

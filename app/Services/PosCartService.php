@@ -110,9 +110,14 @@ class PosCartService
         }
         foreach ($item['variations'] ?? [] as $key => $variation) {
             foreach ($variation['addons'] ?? [] as $index => $addon) {
-                $addon = $resolve($addon['id'], $addon['quantity'] ?? $quantity, $addon['quantity_mode'] ?? null);
-                $item['variations'][$key]['addons'][$index] = $addon;
-                $item['addon_price'] += $addon['price'] * $addon['quantity'];
+                $resolved = $resolve($addon['id'], $addon['quantity'] ?? $quantity, $addon['quantity_mode'] ?? null);
+                foreach (['option_id', 'option_name'] as $metadata) {
+                    if (array_key_exists($metadata, $addon)) {
+                        $resolved[$metadata] = $addon[$metadata];
+                    }
+                }
+                $item['variations'][$key]['addons'][$index] = $resolved;
+                $item['addon_price'] += $resolved['price'] * $resolved['quantity'];
             }
         }
         $this->validateItem($item);

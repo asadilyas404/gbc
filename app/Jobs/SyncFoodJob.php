@@ -81,6 +81,7 @@ class SyncFoodJob implements ShouldQueue
             $foodTranslations = [];
             $variationsRows = [];
             $variationOptionsRows = [];
+            $optionsListAddonsRows = [];
             $partnerVariationOptionsRows = [];
 
             foreach ($data['foods'] ?? [] as $foodData) {
@@ -174,6 +175,12 @@ class SyncFoodJob implements ShouldQueue
             }
             $optionIds = array_values(array_unique($optionIds));
 
+            foreach ($data['options_list_addons'] ?? [] as $optionListAddon) {
+                if (isset($optionListAddon['options_list_id'], $optionListAddon['addon_id'])) {
+                    $optionsListAddonsRows[] = $optionListAddon;
+                }
+            }
+
             // All translations (shared table)
             $allTranslations = array_merge(
                 $foodTranslations,
@@ -207,10 +214,17 @@ class SyncFoodJob implements ShouldQueue
                 $this->upsertChunked($oracle, 'add_ons', $addonsRows, 'id');
                 $this->upsertChunked($oracle, 'categories', $categoriesRows, 'id');
                 $this->upsertChunked($oracle, 'options_list', $optionsRows, 'id');
+                // The API sends the reusable option/add-on mapping as a full
+                // snapshot, so replace the mapping table to also remove
+                // option lists whose last add-on was unlinked.
+                if (array_key_exists('options_list_addons', $data)) {
+                    $oracle->table('options_list_addons')->delete();
+                }
 
                 // Insert children (faster than updateOrInsert after delete)
                 $this->insertChunked($oracle, 'variations', $variationsRows);
                 $this->insertChunked($oracle, 'variation_options', $variationOptionsRows);
+                $this->insertChunked($oracle, 'options_list_addons', $optionsListAddonsRows);
                 $this->insertChunked($oracle, 'partner_variation_option', $partnerVariationOptionsRows);
 
                 // Translations:
@@ -239,6 +253,7 @@ class SyncFoodJob implements ShouldQueue
                 'addons' => count($addonIds),
                 'categories' => count($categoryIds),
                 'options_list' => count($optionIds),
+                'options_list_addons' => count($optionsListAddonsRows),
                 'partner_variation_options' => count($partnerVariationOptionsRows),
             ]);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {

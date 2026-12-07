@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Models\OptionsList;
+use App\Models\AddOn;
 use App\Models\Translation;
 use Illuminate\Http\Request;
 use App\CentralLogics\Helpers;
@@ -27,7 +28,12 @@ class OptionsListController extends Controller
                 });
             })
             ->paginate(100);
-        return view('vendor-views.options-list.index', compact('options'));
+        // Use the same add-on scope as the vendor Add-ons screen. The
+        // restaurant scope is not enabled on AddOn, and filtering here by a
+        // branch restaurant id can hide otherwise valid add-ons.
+        $addons = AddOn::orderBy('name')->get();
+
+        return view('vendor-views.options-list.index', compact('options', 'addons'));
     }
 
     public function store(Request $request)
@@ -47,6 +53,7 @@ class OptionsListController extends Controller
         $option->name = $request->name[array_search('default', $request->lang)];
         $option->price = $request->price ?? 0;
         $option->save();
+        $option->addons()->sync($this->validAddonIds($request->input('addon_ids', [])));
         Helpers::add_or_update_translations($request, 'name', 'name', 'OptionsList', $option->id, $option->name);
 
         Toastr::success(translate('messages.option_added_successfully'));
@@ -56,7 +63,9 @@ class OptionsListController extends Controller
     public function edit($id)
     {
         $option = OptionsList::withoutGlobalScope('translate')->findOrFail($id);
-        return view('vendor-views.options-list.edit', compact('option'));
+        $addons = AddOn::orderBy('name')->get();
+
+        return view('vendor-views.options-list.edit', compact('option', 'addons'));
     }
 
     public function update(Request $request, $id)
@@ -73,6 +82,7 @@ class OptionsListController extends Controller
         $option->name = $request->name[array_search('default', $request->lang)];
         $option->price = $request->price ?? 0;
         $option->save();
+        $option->addons()->sync($this->validAddonIds($request->input('addon_ids', [])));
         Helpers::add_or_update_translations($request, 'name', 'name', 'OptionsList', $option->id, $option->name);
         Toastr::success(translate('messages.option_updated_successfully'));
         return redirect(route('vendor.options-list.add-new'));
@@ -87,6 +97,7 @@ class OptionsListController extends Controller
             return back();
         }
 
+        DB::table('options_list_addons')->where('options_list_id', $request->id)->delete();
         $option->delete();
         Toastr::success(translate('messages.option_deleted_successfully'));
         return back();
@@ -99,5 +110,17 @@ class OptionsListController extends Controller
         $option->save();
         Toastr::success(translate('messages.option_status_updated_successfully'));
         return back();
+    }
+
+    private function validAddonIds($addonIds): array
+    {
+        return AddOn::whereIn('id', collect(is_array($addonIds) ? $addonIds : [$addonIds])
+                ->filter(fn ($id) => is_numeric($id))
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all())
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 }

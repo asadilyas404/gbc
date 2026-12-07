@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use App\Models\AddOn;
 
 class FoodResource extends JsonResource
 {
@@ -39,7 +38,8 @@ class FoodResource extends JsonResource
             'discount_type' => $discountType,
             'available_time_starts' => $this->available_time_starts,
             'available_time_ends' => $this->available_time_ends,
-            'addons' => AddOnResource::collection($this->getAddOns()),
+            // Add-ons belong to concrete variation options now, not to the food.
+            'addons' => [],
         ];
 
         if ($this->variationOptions && $this->variationOptions->count() > 0) {
@@ -51,24 +51,6 @@ class FoodResource extends JsonResource
             foreach ($grouped as $variationId => $options) {
                 $variation = optional($options->first()->variation); // Get the Variation model
 
-                // Get addons for this variation if link_addons is enabled
-                $variationAddons = collect();
-                if ($variation && $variation->link_addons) {
-                    $addonIds = json_decode($this->add_ons, true);
-                    if (is_array($addonIds)) {
-                        $variationAddons = AddOn::whereIn('id', $addonIds)
-                            ->active()
-                            ->get()
-                            ->map(function ($addon) {
-                                return [
-                                    'id' => (int) $addon->id,
-                                    'name' => $addon->name,
-                                    'price' => $addon->price,
-                                ];
-                            });
-                    }
-                }
-
                 $data['variations'][] = [
                     'heading' => $variation->name ?? 'Unnamed',
                     'type' => $variation->type ?? 'multi',
@@ -77,11 +59,28 @@ class FoodResource extends JsonResource
                     'is_required' => $variation->is_required ?? false,
                     'link_addons' => $variation->link_addons ?? false,
                     'printing_option' => $variation->printing_option ?? 'option_name',
-                    'addons' => $variationAddons,
+                    // Add-ons are returned per selected option. The old
+                    // variation-level field is intentionally empty.
+                    'addons' => [],
                     'data' => $options->map(function ($option) {
+                        $optionAddons = $option->optionsList
+                            ? $option->optionsList->addons()->active()->get()
+                            : collect();
+                        $optionAddons = $optionAddons
+                            ->map(function ($addon) {
+                                return [
+                                    'id' => (int) $addon->id,
+                                    'name' => $addon->name,
+                                    'price' => (float) $addon->price,
+                                ];
+                            })
+                            ->values();
+
                         return [
+                            'option_id' => (int) $option->id,
                             'option_name' => $option->option_name,
                             'option_price' => $option->option_price,
+                            'addons' => $optionAddons,
                         ];
                     })->values(),
                 ];
@@ -91,23 +90,5 @@ class FoodResource extends JsonResource
         return $data;
     }
 
-    private function getAddOns()
-    {
-        if (is_string($this->add_ons)) {
-            $ids = json_decode($this->add_ons, true);
-            if (is_array($ids)) {
-                // Ensure integer and unique IDs
-                $uniqueIds = array_unique(array_map('intval', $ids));
-
-                // Fetch only once, then ensure unique collection by ID
-                return \App\Models\AddOn::whereIn('id', $uniqueIds)
-                    ->get()
-                    ->unique('id')
-                    ->values(); // reindex to avoid gaps
-            }
-        }
-
-        return collect();
-    }
 }
 

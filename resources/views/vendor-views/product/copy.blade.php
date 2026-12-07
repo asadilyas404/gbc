@@ -275,20 +275,7 @@
                             </h5>
                         </div>
                         <div class="card-body">
-                            <label class="input-label"
-                                for="exampleFormControlSelect1">{{ translate('Select Add-on') }}<span
-                                    class="input-label-secondary" data-toggle="tooltip" data-placement="right"
-                                    data-original-title="{{ translate('messages.restaurant_required_warning') }}"><img
-                                        src="{{ dynamicAsset('/public/assets/admin/img/info-circle.svg') }}"
-                                        alt="{{ translate('messages.restaurant_required_warning') }}"></span></label>
-                            <select name="addon_ids[]" class="form-control js-select2-custom"
-                                multiple="multiple">
-                                @foreach (\App\Models\AddOn::orderBy('name')->get() as $addon)
-                                    <option value="{{ $addon['id'] }}"
-                                        {{ in_array($addon->id, json_decode($product['add_ons'], true)) ? 'selected' : '' }}>
-                                        {{ $addon['name'] }}</option>
-                                @endforeach
-                            </select>
+                            <p class="mb-0">Configure add-ons inside each variation option below.</p>
                         </div>
                     </div>
                 </div>
@@ -760,7 +747,6 @@
                                                     </label>
                                                     <input class="form-control" required type="number" min="0" step="0.01" name="options[` + count + `][values][0][optionPrice]" id="">
                                                 </div>
-
                                                 @foreach ($PARTNER_VARIATION_OPTION as $row)
                                                     <div class="col-md-2 col-sm-6">
                                                         <label for="">{{ translate($row->partner_name.' Extra') }}  &nbsp; 

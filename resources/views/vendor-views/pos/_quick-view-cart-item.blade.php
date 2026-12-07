@@ -93,17 +93,33 @@
                     <input type="hidden" name="base_price" id="base_price" value="{{ $product->price }}">
                     <input type="hidden" name="options_changed" id="options_changed" value="0">
                     <input type="hidden" name="is_printed" id="is_printed" value="{{ $cart_item['is_printed'] ?? 0 }}">
-                    @php($values = [])
-                    @php($selected_variations = isset($cart_item) ? $cart_item['variations'] : [])
-                    @php($names = [])
-                    @foreach ($selected_variations as $key => $var)
-                        @if (isset($var['values']))
-                            @php($names[$key] = $var['name'])
-                            @foreach ($var['values'] as $k => $item)
-                                @php($values[$key] = $item)
-                            @endforeach
-                        @endif
-                    @endforeach
+                    @php
+                        $values = [];
+                        $selected_variations = isset($cart_item) ? ($cart_item['variations'] ?? []) : [];
+                        $names = [];
+                        foreach ($selected_variations as $selectedKey => $selectedVariation) {
+                            if (!isset($selectedVariation['values'])) {
+                                continue;
+                            }
+
+                            $names[$selectedKey] = $selectedVariation['name'] ?? null;
+                            $labels = data_get($selectedVariation, 'values.label', null);
+                            if ($labels !== null) {
+                                $values[$selectedKey] = is_array($labels) ? $labels : [$labels];
+                                continue;
+                            }
+
+                            $values[$selectedKey] = collect($selectedVariation['values'])
+                                ->map(function ($value) {
+                                    return data_get($value, 'label');
+                                })
+                                ->filter(function ($label) {
+                                    return $label !== null;
+                                })
+                                ->values()
+                                ->all();
+                        }
+                    @endphp
                     
                     <!-- Quantity + Add to cart -->
                     <div class="d-flex justify-content-between mt-4">
@@ -112,7 +128,7 @@
                         </div>
                         <div class="product-quantity d-flex align-items-center">
                             <div class="input-group input-group--style-2 pr-3 w-160px">
-                                @php($disableMinus = false)
+                                @php $disableMinus = false; @endphp
                                 <span class="input-group-btn">
                                     <button class="btn btn-number text-dark" type="button"
                                         data-type="minus"
@@ -160,7 +176,7 @@
                                     {{ $defaultDiscountValue > 0 ? ($defaultOffer->name ?? 'Offer') : 'No product discount' }}
                                 </option>
                                 @foreach ($discounts as $discount)
-                                    @php($selectedManual = !$hasExtraDiscount && !$savedDefault && $discount->id == ($cart_item['pos_discount_type'] ?? null))
+                                    @php $selectedManual = !$hasExtraDiscount && !$savedDefault && $discount->id == ($cart_item['pos_discount_type'] ?? null); @endphp
                                     @continue($defaultOffer && $discount->id == $defaultOffer->id && !$selectedManual)
                                     <option value="{{ $discount->id }}" @if($selectedManual) selected @endif data-type="{{ $selectedManual ? ($cart_item['discountType'] ?? 'percent') : 'percent' }}" data-value="{{ $selectedManual ? ($cart_item['discountAmount'] ?? $discount->default_discount) : $discount->default_discount }}">{{ $discount->name }}</option>
                                 @endforeach
@@ -217,6 +233,8 @@
                                     value="{{ $choice->name }}">
 
                                 <div class="d-flex justify-content-left flex-wrap">
+                                    @php $selected_variation_addons = isset($cart_item['variations'][$key]['addons']) ? $cart_item['variations'][$key]['addons'] : []; @endphp
+                                    @php $add_ons = json_decode($product->add_ons); @endphp
                                     @foreach ($choice->values as $k => $option)
                                         <?php
                                             $showOption = true;
@@ -232,10 +250,11 @@
                                                     type="{{ $choice->type == 'multi' ? 'checkbox' : 'radio' }}"
                                                     id="choice-option-{{ $key }}-{{ $k }}"
                                                     data-option_id="{{ data_get($option, 'option_id') }}"
+                                                    data-variation-option-key="{{ $key }}-{{ $k }}"
                                                     data-price="{{ data_get($option, 'optionPrice') }}"
                                                     name="variations[{{ $key }}][values][label][]"
                                                     value="{{ $option->label }}"
-                                                    {{ isset($values) && in_array($option->label, $values[$key]) ? 'checked' : '' }}
+                                                    {{ in_array($option->label, $values[$key] ?? [], true) ? 'checked' : '' }}
                                                     {{ data_get($option, 'stock_type') && data_get($option, 'stock_type') !== 'unlimited' && data_get($option, 'current_stock') <= 0 ? 'disabled' : '' }}
                                                     autocomplete="off">
 
@@ -283,82 +302,119 @@
                                         @endif
                                     @endforeach
                                 </div>
-                            @endif
-
-                            @php($add_ons = json_decode($product->add_ons))
-                            @if (count($add_ons) > 0 && $add_ons[0] && (isset($choice->link_addons) ? $choice->link_addons == 'on' : true))
-                                <div class="accordion" id="accordion{{ $key }}">
-                                    <div id="header{{ $key }}" class="check-label mx-2 cursor-pointer rounded-sm">
-                                        <div class="h3 p-2 d-flex justify-content-between align-items-center"
-                                            data-toggle="collapse"
-                                            data-target="#collapse{{ $key }}"
-                                            aria-expanded="false"
-                                            aria-controls="collapse{{ $key }}">
-                                            <div>
-                                                <span class="badge badge-info mr-2">{{ translate('messages.addon') }}</span>
-                                                {{ translate('messages.for') }}
-                                                <span class="text-primary">{{ translate('variation') . ' # ' . ++$index . ' ('. $choice->name .')' }}</span>
-                                            </div>
-                                            <div>
-                                                <i class="tio-chevron-down"></i>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div id="collapse{{ $key }}" class="collapse variation-addon-collapse mx-2 show"
-                                        aria-labelledby="header{{ $key }}">
-                                        <div class="d-flex justify-content-left flex-wrap variation-addon-container">
-                                            @php($selected_variation_addons = isset($cart_item['variations'][$key]['addons']) ? $cart_item['variations'][$key]['addons'] : [])
-                                            @php($selected_addon_ids = collect($selected_variation_addons)->pluck('id')->toArray())
-                                            @php($selected_addon_qtys = collect($selected_variation_addons)->pluck('quantity', 'id')->toArray())
-
-                                            @foreach (AddOn::whereIn('id', $add_ons)->active()->orderBy('name', 'asc')->get() as $add_on)
-                                                <div class="col-4 pl-0 add-on-container relative">
-                                                    <input type="hidden"
-                                                        name="variation_addon_price[{{ $key }}][{{ $add_on->id }}]"
-                                                        value="{{ $add_on->price }}">
-                                                    @php($savedAddon = collect($selected_variation_addons)->firstWhere('id', $add_on->id))
-                                                    <input type="hidden" name="variation_addon_mode[{{ $key }}][{{ $add_on->id }}]"
-                                                        value="{{ $savedAddon['quantity_mode'] ?? (isset($savedAddon['quantity']) && (float) $savedAddon['quantity'] !== (float) $cart_item['quantity'] ? 'manual' : 'food') }}">
-                                                    <input class="btn-check addon-chek addon-quantity-input-toggle variation-addon-checkbox" type="checkbox"
-                                                        id="variation_addon{{ $key }}_{{ $add_on->id }}"
-                                                        name="variation_addon_id[{{ $key }}][]"
-                                                        value="{{ $add_on->id }}"
-                                                        {{ in_array($add_on->id, $selected_addon_ids) ? 'checked' : '' }}
-                                                        autocomplete="off">
-                                                    <label
-                                                        class="d-flex flex-column justify-content-center text-left align-items-left btn btn-sm check-label mx-1 text-break variation-addon-label mb-4"
-                                                        for="variation_addon{{ $key }}_{{ $add_on->id }}">
-                                                        {{ Str::limit($add_on->name, 20, '...') }}
-                                                        <br>
-                                                        <span
-                                                            class="text-warning font-weight-bold">{{ Helpers::format_currency($add_on->price) }}</span>
-                                                    </label>
-                                                    <label
-                                                        class="input-group addon-quantity-input mx-1 shadow bg-white rounded border-0 variation-addon-quantity"
-                                                        @if (in_array($add_on->id, $selected_addon_ids)) style="visibility:visible;" @else style="visibility:hidden;" @endif
-                                                        for="variation_addon{{ $key }}_{{ $add_on->id }}">
-                                                        <button class="btn btn-sm h-100 text-dark px-0 decrease-button variation-decrease-btn px-2"
-                                                            data-id="{{ $add_on->id }}" type="button">
-                                                            <i class="tio-remove font-weight-bold"></i>
-                                                        </button>
-                                                        <input type="number"
-                                                            name="variation_addon_quantity[{{ $key }}][{{ $add_on->id }}]"
-                                                            id="variation_addon_quantity_input{{ $key }}_{{ $add_on->id }}"
-                                                            class="form-control text-center border-0 h-100 variation-addon-input"
-                                                            placeholder="1" value="{{ $selected_addon_qtys[$add_on->id] ?? 1 }}"
-                                                            min="1" max="9999999999" readonly>
-                                                        <button class="btn btn-sm h-100 text-dark px-0 increase-button variation-increase-btn px-2"
-                                                            id="variation_addon_quantity_button{{ $key }}_{{ $add_on->id }}"
-                                                            data-id="{{ $add_on->id }}" type="button">
-                                                            <i class="tio-add font-weight-bold"></i>
-                                                        </button>
-                                                    </label>
+                                @php
+                                    $hasOptionAddonGroups = collect($choice->values)->contains(function ($option) use ($add_ons) {
+                                        $optionAddonIds = data_get($option, 'addon_ids', null) !== null
+                                            ? (array) data_get($option, 'addon_ids', [])
+                                            : (array) $add_ons;
+                                        return (int) data_get($option, 'option_id', 0) > 0 && count($optionAddonIds) > 0;
+                                    });
+                                    $mainAccordionId = 'cart-option-addons-' . $key;
+                                    $mainCollapseId = $mainAccordionId . '-collapse';
+                                @endphp
+                                @if ($hasOptionAddonGroups && (!isset($choice->link_addons) || $choice->link_addons == 'on'))
+                                <div class="col-12 px-0">
+                                    <div class="accordion option-addons-main-accordion" id="{{ $mainAccordionId }}">
+                                        <div class="card border-0">
+                                            <div class="card-header p-0" id="{{ $mainAccordionId }}-heading">
+                                                <div class="check-label mx-2 cursor-pointer rounded-sm">
+                                                    <div class="h3 p-2 d-flex justify-content-between align-items-center"
+                                                        data-toggle="collapse" data-target="#{{ $mainCollapseId }}" aria-expanded="true"
+                                                        aria-controls="{{ $mainCollapseId }}">
+                                                        <div>
+                                                            <span class="badge badge-info mr-2">{{ translate('messages.addon') }}</span>
+                                                            Select Addons
+                                                        </div>
+                                                        <div><i class="tio-chevron-down"></i></div>
+                                                    </div>
                                                 </div>
-                                            @endforeach
+                                            </div>
+                                            <div id="{{ $mainCollapseId }}" class="collapse show" aria-labelledby="{{ $mainAccordionId }}-heading">
+                                                <div class="card-body p-0">
+                                    @foreach ($choice->values as $optionKey => $option)
+                                        @php
+                                            $optionId = (int) data_get($option, 'option_id', 0);
+                                            $hasOptionAddonConfig = data_get($option, 'addon_ids', null) !== null;
+                                            $optionAddonIds = $hasOptionAddonConfig
+                                                ? array_map('intval', (array) data_get($option, 'addon_ids', []))
+                                                : (array) $add_ons;
+                                            $selectedOptionAddons = collect($selected_variation_addons ?? [])
+                                                ->filter(function ($addon) use ($optionId) {
+                                                    return (int) data_get($addon, 'option_id', 0) === $optionId;
+                                                });
+                                            $selectedOptionAddonIds = $selectedOptionAddons->pluck('id')->map(fn ($id) => (int) $id)->all();
+                                            $optionSelected = in_array($option->label, $values[$key] ?? [], true);
+                                            $optionHeading = isset($option->options_list_id) && $option->options_list_id
+                                                ? (OptionsList::find($option->options_list_id)->name ?? $option->label)
+                                                : $option->label;
+                                            $innerAccordionId = 'cart-option-addon-inner-' . $key . '-' . $optionKey;
+                                            $innerCollapseId = $innerAccordionId . '-collapse';
+                                            $optionInputState = $optionSelected ? '' : 'disabled';
+                                        @endphp
+                                        @if ($optionId && count($optionAddonIds) > 0)
+                                            <div class="option-addon-group w-100 mt-2 {{ $optionSelected ? '' : 'd-none' }}"
+                                                {{ $optionSelected ? '' : 'hidden' }}
+                                                data-variation-key="{{ $key }}" data-option-id="{{ $optionId }}"
+                                                data-variation-option-key="{{ $key }}-{{ $optionKey }}">
+                                                <div class="col-12 px-2">
+                                                    <div class="accordion option-addon-inner-accordion" id="{{ $innerAccordionId }}">
+                                                        <div class="card border-0">
+                                                            <div class="card-header p-0" id="{{ $innerAccordionId }}-heading">
+                                                                <button type="button" class="btn btn-link btn-block text-left d-flex justify-content-between align-items-center small {{ $optionSelected ? '' : 'collapsed' }}"
+                                                                    data-toggle="collapse" data-target="#{{ $innerCollapseId }}" aria-expanded="{{ $optionSelected ? 'true' : 'false' }}"
+                                                                    aria-controls="{{ $innerCollapseId }}">
+                                                                    <span>{{ $optionHeading }}</span>
+                                                                    <i class="tio-chevron-down"></i>
+                                                                </button>
+                                                            </div>
+                                                            <div id="{{ $innerCollapseId }}" class="collapse option-addon-inner-collapse {{ $optionSelected ? 'show' : '' }}"
+                                                                aria-labelledby="{{ $innerAccordionId }}-heading" data-parent="#{{ $innerAccordionId }}">
+                                                                <div class="card-body p-0">
+                                                                    <div class="d-flex justify-content-left flex-wrap variation-addon-container mx-2">
+                                                                    @foreach (AddOn::whereIn('id', $optionAddonIds)->active()->orderBy('name', 'asc')->get() as $add_on)
+                                                                        @php
+                                                                            $addOnId = (int) $add_on->id;
+                                                                            $savedAddon = $selectedOptionAddons->first(function ($addon) use ($addOnId) {
+                                                                                return (int) data_get($addon, 'id', 0) === $addOnId;
+                                                                            });
+                                                                        @endphp
+                                                                        <div class="col-4 pl-0 add-on-container relative">
+                                                            <input type="hidden" name="variation_addon_mode[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]"
+                                                                value="{{ $savedAddon['quantity_mode'] ?? 'food' }}" {{ $optionInputState }}>
+                                                            <input class="btn-check addon-chek addon-quantity-input-toggle variation-addon-checkbox" type="checkbox"
+                                                                id="variation_addon{{ $key }}_{{ $optionId }}_{{ $addOnId }}"
+                                                                name="variation_addon_id[{{ $key }}][{{ $optionId }}][]" value="{{ $addOnId }}"
+                                                                {{ in_array($addOnId, $selectedOptionAddonIds, true) ? 'checked' : '' }} {{ $optionInputState }} autocomplete="off">
+                                                            <label class="d-flex flex-column justify-content-center text-left align-items-left btn btn-sm check-label mx-1 text-break variation-addon-label mb-4"
+                                                                for="variation_addon{{ $key }}_{{ $optionId }}_{{ $addOnId }}">
+                                                                {{ Str::limit($add_on->name, 20, '...') }}<br>
+                                                                <span class="text-warning font-weight-bold">{{ Helpers::format_currency($add_on->price) }}</span>
+                                                            </label>
+                                                            <label class="input-group addon-quantity-input mx-1 shadow bg-white rounded border-0 variation-addon-quantity"
+                                                                style="visibility:{{ in_array($addOnId, $selectedOptionAddonIds, true) ? 'visible' : 'hidden' }}"
+                                                                for="variation_addon{{ $key }}_{{ $optionId }}_{{ $addOnId }}">
+                                                                <button class="btn btn-sm h-100 text-dark px-0 decrease-button variation-decrease-btn px-2" type="button"><i class="tio-remove font-weight-bold"></i></button>
+                                                                <input type="number" name="variation_addon_quantity[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]"
+                                                                    class="form-control text-center border-0 h-100 variation-addon-input" value="{{ $savedAddon['quantity'] ?? 1 }}" min="1" readonly {{ $optionInputState }}>
+                                                                <button class="btn btn-sm h-100 text-dark px-0 increase-button variation-increase-btn px-2" type="button"><i class="tio-add font-weight-bold"></i></button>
+                                                            </label>
+                                                                        </div>
+                                                                    @endforeach
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endforeach
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
+                                @endif
                             @endif
                         @endforeach
                     </div>
@@ -407,7 +463,8 @@
     // Initialize variation addon controls for cart item view
     function initializeVariationAddonControls() {
         // Handle variation addon checkbox changes
-        $(document).off('change.variationAddonCart');
+        $(document).off('change.variationAddonCart', 'input[name^="variation_addon_id"]');
+        $(document).off('change.variationAddonCart', '#add-to-cart-form .input-element');
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_id"]', function() {
             var checkbox = $(this);
             var quantityContainer = checkbox.siblings('label').next('.variation-addon-quantity');
@@ -419,6 +476,39 @@
             }
             // getVariantPrice();
             calculateTotal();
+        });
+        $(document).on('change.variationAddonCart', '#add-to-cart-form .input-element', function() {
+            var variationMatch = ($(this).attr('name') || '').match(/variations\[(\d+)\]/);
+            if (!variationMatch) return;
+
+            var variationKey = variationMatch[1];
+            var selectedOptionKeys = {};
+            $('#add-to-cart-form .input-element').each(function() {
+                var inputName = $(this).attr('name') || '';
+                if (this.checked && inputName.indexOf('variations[' + variationKey + ']') === 0) {
+                    var selectedKey = $(this).attr('data-variation-option-key');
+                    if (selectedKey) selectedOptionKeys[selectedKey] = true;
+                }
+            });
+
+            $('.option-addon-group[data-variation-key="' + variationKey + '"]').each(function() {
+                var group = $(this);
+                var optionKey = group.attr('data-variation-option-key');
+                var selected = !!selectedOptionKeys[optionKey];
+
+                group.toggleClass('d-none', !selected).prop('hidden', !selected);
+                group.find('input').prop('disabled', !selected);
+                group.find('.option-addon-inner-collapse').toggleClass('show', selected);
+                group.find('[data-toggle="collapse"]')
+                    .toggleClass('collapsed', !selected)
+                    .attr('aria-expanded', selected ? 'true' : 'false');
+
+                if (!selected) {
+                    group.find('.variation-addon-checkbox').prop('checked', false);
+                    group.find('.variation-addon-quantity').css('visibility', 'hidden');
+                    group.find('.variation-addon-input').val(1);
+                }
+            });
         });
 
         // Handle variation addon quantity controls
@@ -446,7 +536,7 @@
         });
 
         // Handle variation addon quantity input changes
-        $(document).off('change.variationAddonCart');
+        $(document).off('change.variationAddonCart', 'input[name^="variation_addon_quantity"]');
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_quantity"]', function() {
             // getVariantPrice();
             calculateTotal();

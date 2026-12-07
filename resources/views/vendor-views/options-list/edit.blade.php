@@ -58,7 +58,7 @@
                             ?>
                             <div class="col-md-6 form-group d-none lang_form" id="{{$lang}}-form">
                                 <label class="input-label" for="exampleFormControlInput1">{{translate('messages.name')}} ({{strtoupper($lang)}})</label>
-                                <input type="text" name="name[]" class="form-control" placeholder="{{translate('messages.option_name')}}" maxlength="191" value="{{$translate[$lang]['name']??''}}" {{$lang == $default_lang? 'required':''}}  >
+                                <input type="text" name="name[]" class="form-control" placeholder="{{translate('messages.option_name')}}" maxlength="191" value="{{$translate[$lang]['name']??''}}"  >
                             </div>
                             <input type="hidden" name="lang[]" value="{{$lang}}">
                         @endforeach
@@ -75,6 +75,18 @@
                         <input type="number" min="0" max="999999999999.99" name="price" step="0.01"
                             class="form-control h--45px" placeholder="{{ translate('Ex : 100.00') }}"
                             value="{{ $option->price ?? old('price') }}">
+                    </div>
+
+                    <div class="form-group col-md-6">
+                        <label class="form-label">Option Add-ons</label>
+                        @php($selectedAddonIds = $option->addons()->pluck('id')->map(fn ($id) => (string) $id)->all())
+                        <select name="addon_ids[]" class="form-control js-select2-custom" multiple>
+                            @foreach ($addons as $addon)
+                                <option value="{{ $addon->id }}" {{ in_array((string) $addon->id, $selectedAddonIds, true) ? 'selected' : '' }}>
+                                    {{ $addon->name }}
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
 
                     <div class="col-12">

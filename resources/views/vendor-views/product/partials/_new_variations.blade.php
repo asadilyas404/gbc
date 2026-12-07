@@ -136,7 +136,6 @@
                                                 name="options[{{ $key }}][values][{{ $key_value }}][optionPrice]"
                                                 value="{{ $value['optionPrice'] }}">
                                         </div>
-
                                         @php
 
                                         $option_id=isset($value['old_option_id'])?$value['old_option_id'] : $value['option_id'];

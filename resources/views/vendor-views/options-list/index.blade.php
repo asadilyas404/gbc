@@ -72,6 +72,17 @@
                             value="{{ old('price') }}">
                     </div>
 
+                    <div class="form-group col-md-6">
+                        <label class="form-label">Option Add-ons</label>
+                        <select name="addon_ids[]" class="form-control js-select2-custom" multiple>
+                            @foreach ($addons as $addon)
+                                <option value="{{ $addon->id }}" {{ in_array((string) $addon->id, array_map('strval', (array) old('addon_ids', [])), true) ? 'selected' : '' }}>
+                                    {{ $addon->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
                     <div class="col-12">
                         <div class="btn--container justify-content-end">
                             <button type="reset" id="reset_btn"

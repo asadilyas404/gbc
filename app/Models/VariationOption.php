@@ -26,4 +26,19 @@ class VariationOption extends Model
     {
         return $this->belongsTo(Variation::class, 'variation_id');
     }
+
+    public function optionsList()
+    {
+        return $this->belongsTo(OptionsList::class, 'options_list_id');
+    }
+
+    public function addons()
+    {
+        return $this->belongsToMany(
+            AddOn::class,
+            'variation_option_addons',
+            'variation_option_id',
+            'addon_id'
+        )->withTimestamps();
+    }
 }

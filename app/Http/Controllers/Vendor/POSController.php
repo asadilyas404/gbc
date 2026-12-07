@@ -418,20 +418,8 @@ class POSController extends Controller
             }
 
             $variations = $request->variations ?? [];
-            if ($request->has('variation_addon_id')) {
-                foreach ($request->variation_addon_id as $variation_key => $addon_ids) {
-                    if (is_array($addon_ids) && isset($variations[$variation_key])) {
-                        $variations[$variation_key]['addons'] = [];
-                        foreach ($addon_ids as $addon_id) {
-                            $variations[$variation_key]['addons'][] = ['id' => $addon_id, 'price' => 0,
-                                'quantity' => $request->input("variation_addon_quantity.{$variation_key}.{$addon_id}", $request->quantity),
-                                'quantity_mode' => $request->input("variation_addon_mode.{$variation_key}.{$addon_id}")];
-                        }
-                    }
-                }
-            }
-
             $product_variations = json_decode($product->variations, true);
+            $variations = $this->applyVariationAddons($request, $variations, $product_variations ?: []);
 
             if ($request->variations && is_array($request->variations) && count($request->variations) > 0 && count($product_variations) > 0) {
 
@@ -620,27 +608,7 @@ class POSController extends Controller
             }
 
             // Add-on prices and quantities are resolved by PosCartService from the catalogue.
-            if ($request->has('variations') && $request->has('variation_addon_id')) {
-                foreach ($variations as $key => &$variation) {
-                    if (isset($request->variation_addon_id[$key]) && is_array($request->variation_addon_id[$key])) {
-                        $variation['addons'] = [];
-                        foreach ($request->variation_addon_id[$key] as $addon_id) {
-                            $addon_id = (int) $addon_id;
-                            $quantity = $request->input("variation_addon_quantity.{$key}.{$addon_id}", $request->quantity);
-                            $unitPrice = 0;
-
-                            $variation['addons'][] = [
-                                'id'       => $addon_id,
-                                'name'     => '',
-                                'price'    => $unitPrice,
-                                'quantity' => $quantity,
-                                'quantity_mode' => $request->input("variation_addon_mode.{$key}.{$addon_id}"),
-                            ];
-                        }
-                    }
-                }
-                unset($variation); // break reference
-            }
+            $variations = $this->applyVariationAddons($request, $variations, $product_variations);
 
             $data['variations'] = $variations;
 
@@ -1870,6 +1838,75 @@ class POSController extends Controller
         }
         return response()->json($extra_charges, 200);
     }
+
+    private function applyVariationAddons(Request $request, array $variations, array $productVariations): array
+    {
+        $submittedGroups = $request->input('variation_addon_id', []);
+
+        foreach ($variations as $variationKey => &$variation) {
+            $variation['addons'] = [];
+            $groups = $submittedGroups[$variationKey] ?? [];
+
+            if (!is_array($groups) || !$groups) {
+                continue;
+            }
+
+            $firstGroup = reset($groups);
+            $isOptionGrouped = is_array($firstGroup);
+            if (!$isOptionGrouped) {
+                // Backward compatibility with the old variation-level addon fields.
+                $groups = ['legacy' => $groups];
+            }
+
+            foreach ($groups as $optionId => $addonIds) {
+                if (!is_array($addonIds)) {
+                    continue;
+                }
+
+                $optionId = is_numeric($optionId) ? (int) $optionId : null;
+                $option = null;
+                foreach (($productVariations[$variationKey]['values'] ?? []) as $candidate) {
+                    if ($optionId !== null && (int) data_get($candidate, 'option_id') === $optionId) {
+                        $option = $candidate;
+                        break;
+                    }
+                }
+
+                $hasOptionAddonConfig = is_array($option) && array_key_exists('addon_ids', $option);
+                $allowedAddonIds = $hasOptionAddonConfig
+                    ? array_map('intval', (array) data_get($option, 'addon_ids', []))
+                    : null;
+
+                foreach ($addonIds as $addonId) {
+                    $addonId = (int) $addonId;
+                    if ($allowedAddonIds !== null && !in_array($addonId, $allowedAddonIds, true)) {
+                        continue;
+                    }
+
+                    $quantityPath = $isOptionGrouped
+                        ? "variation_addon_quantity.{$variationKey}.{$optionId}.{$addonId}"
+                        : "variation_addon_quantity.{$variationKey}.{$addonId}";
+                    $modePath = $isOptionGrouped
+                        ? "variation_addon_mode.{$variationKey}.{$optionId}.{$addonId}"
+                        : "variation_addon_mode.{$variationKey}.{$addonId}";
+
+                    $variation['addons'][] = [
+                        'id' => $addonId,
+                        'name' => '',
+                        'price' => 0,
+                        'quantity' => $request->input($quantityPath, $request->quantity),
+                        'quantity_mode' => $request->input($modePath),
+                        'option_id' => $optionId,
+                        'option_name' => data_get($option, 'label'),
+                    ];
+                }
+            }
+        }
+        unset($variation);
+
+        return $variations;
+    }
+
     private function isLiveServerReachable()
     {
         try {

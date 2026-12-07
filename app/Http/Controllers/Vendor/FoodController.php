@@ -212,7 +212,8 @@ class FoodController extends Controller
         $food->discount =  $request->discount ?? 0;
         $food->discount_type = $request->discount_type;
         $food->attributes = $request->has('attribute_id') ? json_encode($request->attribute_id) : json_encode([]);
-        $food->add_ons = $request->has('addon_ids') ? json_encode($request->addon_ids) : json_encode([]);
+        // Add-ons are configured against the reusable Options List now.
+        $food->add_ons = json_encode([]);
         $food->restaurant_id = Helpers::get_restaurant_id();
         $food->maximum_cart_quantity = $request->maximum_cart_quantity;
         $food->est_make_time =  $request->est_make_time ?? 0;
@@ -480,7 +481,7 @@ class FoodController extends Controller
         $product->item_stock = $originalProduct->item_stock;
         $product->stock_type = $originalProduct->stock_type;
         $product->attributes = $originalProduct->attributes;
-        $product->add_ons = $originalProduct->add_ons;
+        $product->add_ons = json_encode([]);
         $product->choice_options = $originalProduct->choice_options;
         $product->variations = $originalProduct->variations;
         $product->recommended = 0;
@@ -848,11 +849,18 @@ class FoodController extends Controller
             }
         }
         if ($request->removedVariationOptionIDs && is_string($request->removedVariationOptionIDs)) {
-            VariationOption::whereIn('id', explode(',', $request->removedVariationOptionIDs))->delete();
+            $removedOptionIds = explode(',', $request->removedVariationOptionIDs);
+            DB::table('variation_option_addons')->whereIn('variation_option_id', $removedOptionIds)->delete();
+            VariationOption::whereIn('id', $removedOptionIds)->delete();
         }
         if ($request->removedVariationIDs && is_string($request->removedVariationIDs)) {
-            VariationOption::whereIn('variation_id', explode(',', $request->removedVariationIDs))->delete();
-            Variation::whereIn('id', explode(',', $request->removedVariationIDs))->delete();
+            $removedVariationIds = explode(',', $request->removedVariationIDs);
+            $removedOptionIds = VariationOption::whereIn('variation_id', $removedVariationIds)->pluck('id')->all();
+            if ($removedOptionIds) {
+                DB::table('variation_option_addons')->whereIn('variation_option_id', $removedOptionIds)->delete();
+            }
+            VariationOption::whereIn('variation_id', $removedVariationIds)->delete();
+            Variation::whereIn('id', $removedVariationIds)->delete();
         }
 
         $p->item_stock = $request->item_stock ?? 0;
@@ -867,7 +875,8 @@ class FoodController extends Controller
         $p->discount = $request->discount ?? 0;
         $p->discount_type = $request->discount_type;
         $p->attributes = $request->has('attribute_id') ? json_encode($request->attribute_id) : json_encode([]);
-        $p->add_ons = $request->has('addon_ids') ? json_encode($request->addon_ids) : json_encode([]);
+        // Add-ons are configured against the reusable Options List now.
+        $p->add_ons = json_encode([]);
         $p->maximum_cart_quantity = $request->maximum_cart_quantity;
         $p->est_make_time =  $request->est_make_time ?? 0;
         $p->is_halal =  $request->is_halal ?? 0;
@@ -1626,6 +1635,7 @@ class FoodController extends Controller
 
         return (string) $left === (string) $right;
     }
+
 
     private function upsertPartnerPriceEntry(array $partnerPrices, $targetPartnerId, $price, $enable)
     {

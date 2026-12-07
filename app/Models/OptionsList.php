@@ -28,6 +28,16 @@ class OptionsList extends Model
         return $this->morphMany(\App\Models\Translation::class, 'translationable');
     }
 
+    public function addons()
+    {
+        return $this->belongsToMany(
+            AddOn::class,
+            'options_list_addons',
+            'options_list_id',
+            'addon_id'
+        )->withTimestamps();
+    }
+
     public function getTranslationValue($key, $locale = 'ar')
     {
         return Translation::where('translationable_type', self::class)

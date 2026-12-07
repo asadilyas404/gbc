@@ -456,7 +456,14 @@
 
                         {{-- Variation add-ons --}}
                         @if (isset($variation['addons']) && count($variation['addons']) > 0)
-                            @foreach ($variation['addons'] as $addon)
+                            @foreach (collect($variation['addons'])->groupBy(fn ($addon) => $addon['option_id'] ?? '__legacy__') as $optionAddons)
+                                @php($optionHeading = collect($optionAddons)->pluck('option_name')->filter()->first())
+                                @if ($optionHeading)
+                                    <tr>
+                                        <td colspan="4" class="addon-line"><strong>{{ $optionHeading }}</strong></td>
+                                    </tr>
+                                @endif
+                                @foreach ($optionAddons as $addon)
                                 @php
                                     $addonQty = $addon['quantity'] ?? 1;
                                     $addonPrice = $addon['price'] ?? 0;
@@ -485,6 +492,7 @@
                                         <td colspan="4" class="addon-arabic">{{ $addOnArabicName }}</td>
                                     </tr>
                                 @endif
+                                @endforeach
                             @endforeach
                         @endif
                     @endforeach

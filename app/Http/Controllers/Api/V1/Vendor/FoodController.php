@@ -146,7 +146,8 @@ class FoodController extends Controller
         $food->discount = $request->discount ?? 0;
         $food->discount_type = $request->discount_type;
         $food->attributes = $request->has('attribute_id') ? $request->attribute_id : json_encode([]);
-        $food->add_ons = $request->has('addon_ids') ? json_encode(explode(',',$request->addon_ids)) : json_encode([]);
+        // Add-ons are configured against the reusable Options List now.
+        $food->add_ons = json_encode([]);
         $food->restaurant_id = $request['vendor']->restaurants[0]->id;
         $food->veg = $request->veg;
         $food->maximum_cart_quantity = $request->maximum_cart_quantity;
@@ -470,7 +471,8 @@ class FoodController extends Controller
         $p->discount = $request->discount ?? 0;
         $p->discount_type = $request->discount_type;
         $p->attributes = $request->has('attribute_id') ? $request->attribute_id : json_encode([]);
-        $p->add_ons = $request->has('addon_ids') ? json_encode(explode(',',$request->addon_ids)) : json_encode([]);
+        // Add-ons are configured against the reusable Options List now.
+        $p->add_ons = json_encode([]);
         $p->veg = $request->veg;
         $p->maximum_cart_quantity = $request->maximum_cart_quantity;
         $p->is_halal =  $request->is_halal ?? 0;

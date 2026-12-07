@@ -433,7 +433,12 @@ class PrintController extends Controller
 
                             // Print addons if available
                             if (isset($variation['addons']) && count($variation['addons']) > 0) {
+                                $printedAddonOption = null;
                                 foreach ($variation['addons'] as $addon) {
+                                    if (!empty($addon['option_name']) && $printedAddonOption !== $addon['option_name']) {
+                                        $printer->text("  " . $addon['option_name'] . ":\n");
+                                        $printedAddonOption = $addon['option_name'];
+                                    }
                                     if ($addon['price'] > 0) {
                                         $printer->text("    Addon: " . $addon['quantity'] . ' x ' . $addon['name'] . " +" . number_format($addon['price'], 3));
                                         $printer->bitImageColumnFormat($currencyTextimage);
@@ -1088,7 +1093,12 @@ class PrintController extends Controller
 
                             // Print addons if available
                             if (isset($variation['addons']) && count($variation['addons']) > 0) {
+                                $printedAddonOption = null;
                                 foreach ($variation['addons'] as $addon) {
+                                    if (!empty($addon['option_name']) && $printedAddonOption !== $addon['option_name']) {
+                                        $printer->text("  " . $addon['option_name'] . ":\n");
+                                        $printedAddonOption = $addon['option_name'];
+                                    }
                                     if ($addon['price'] > 0) {
                                         $printer->text("    Addon: " . $addon['quantity'] . ' x ' . $addon['name'] . " +" . number_format($addon['price'], 3));
                                         $printer->bitImageColumnFormat($currencyTextimage);
@@ -1381,7 +1391,12 @@ class PrintController extends Controller
 
                                 // Print addons if available
                                 if (isset($variation['addons']) && count($variation['addons']) > 0) {
+                                    $printedAddonOption = null;
                                     foreach ($variation['addons'] as $addon) {
+                                        if (!empty($addon['option_name']) && $printedAddonOption !== $addon['option_name']) {
+                                            $printer->text("  " . $addon['option_name'] . ":\n");
+                                            $printedAddonOption = $addon['option_name'];
+                                        }
                                         if ($addon['price'] > 0) {
                                             $printer->text("    Addon: " . $addon['quantity'] . ' x ' . $addon['name'] . " +" . number_format($addon['price'], 3));
                                             $printer->bitImageColumnFormat($currencyTextimage);

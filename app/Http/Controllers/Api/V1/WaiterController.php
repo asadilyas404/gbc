@@ -78,6 +78,17 @@ class WaiterController extends Controller
                     ], 400);
                 }
 
+                // A variation add-on must belong to one of the concrete
+                // options selected for this cart item. This keeps the waiter
+                // API consistent with the POS option-based add-on model.
+                $productVariations = is_string($product->variations)
+                    ? json_decode($product->variations, true)
+                    : ($product->variations ?? []);
+                $c['variations'] = $this->filterVariationAddons(
+                    $c['variations'] ?? [],
+                    is_array($productVariations) ? $productVariations : []
+                );
+
                 // Calculate base price and variation price like POS does
                 $base_price = $product->price;
                 $variation_price = 0;
@@ -377,5 +388,76 @@ class WaiterController extends Controller
                 'message' => 'Failed to place order: ' . $exception->getMessage()
             ], 500);
         }
+    }
+
+    private function filterVariationAddons(array $cartVariations, array $productVariations): array
+    {
+        foreach ($cartVariations as $variationKey => &$cartVariation) {
+            $selectedOptions = $cartVariation['selected_option'] ?? [];
+            $selectedOptions = isset($selectedOptions['id'])
+                ? [$selectedOptions]
+                : (is_array($selectedOptions) ? $selectedOptions : []);
+            $selectedOptionIds = collect($selectedOptions)
+                ->filter(fn ($option) => is_array($option) && is_numeric($option['id'] ?? null))
+                ->map(fn ($option) => (int) $option['id'])
+                ->unique()
+                ->values();
+            $validProductOptionIds = collect($productVariations)
+                ->flatMap(fn ($variation) => data_get($variation, 'values', []))
+                ->pluck('option_id')
+                ->filter(fn ($id) => is_numeric($id))
+                ->map(fn ($id) => (int) $id)
+                ->unique();
+            $optionListByOption = collect($productVariations)
+                ->flatMap(fn ($variation) => data_get($variation, 'values', []))
+                ->filter(fn ($option) => is_numeric(data_get($option, 'option_id')) && is_numeric(data_get($option, 'options_list_id')))
+                ->mapWithKeys(fn ($option) => [(int) data_get($option, 'option_id') => (int) data_get($option, 'options_list_id')]);
+            $selectedOptionIds = $selectedOptionIds
+                ->intersect($validProductOptionIds)
+                ->values();
+
+            $optionNames = collect($selectedOptions)->mapWithKeys(function ($option) {
+                return [
+                    (int) data_get($option, 'id') => data_get($option, 'name'),
+                ];
+            });
+            $allowedByList = DB::table('options_list_addons')
+                ->whereIn('options_list_id', $optionListByOption->only($selectedOptionIds->all())->values()->all())
+                ->get(['options_list_id', 'addon_id'])
+                ->groupBy('options_list_id')
+                ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->all());
+            $allowedByOption = $selectedOptionIds->mapWithKeys(function ($optionId) use ($optionListByOption, $allowedByList) {
+                $optionListId = $optionListByOption->get($optionId);
+                return [$optionId => $allowedByList->get($optionListId, [])];
+            });
+
+            $allowedAddonIds = $allowedByOption->flatten()->map(fn ($id) => (int) $id)->unique()->all();
+            $filtered = [];
+            foreach (($cartVariation['addons'] ?? []) as $addon) {
+                $addonId = (int) data_get($addon, 'id');
+                $optionId = is_numeric(data_get($addon, 'option_id'))
+                    ? (int) data_get($addon, 'option_id')
+                    : ($selectedOptionIds->count() === 1 ? $selectedOptionIds->first() : null);
+
+                if (!$addonId || !in_array($addonId, $allowedAddonIds, true)) {
+                    continue;
+                }
+                if ($optionId !== null && !in_array($optionId, $selectedOptionIds->all(), true)) {
+                    continue;
+                }
+                if ($optionId !== null && !in_array($addonId, $allowedByOption->get($optionId, []), true)) {
+                    continue;
+                }
+
+                $addon['id'] = $addonId;
+                $addon['option_id'] = $optionId;
+                $addon['option_name'] = $optionNames->get($optionId, data_get($addon, 'option_name'));
+                $filtered[] = $addon;
+            }
+            $cartVariation['addons'] = $filtered;
+        }
+        unset($cartVariation);
+
+        return $cartVariations;
     }
 }

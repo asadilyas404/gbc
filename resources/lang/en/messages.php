@@ -6701,4 +6701,7 @@
   'Enter_the_WhatsApp_Access_Token' => 'Enter the WhatsApp Access Token',
   'Enter_the_WhatsApp_Phone_Number_ID' => 'Enter the WhatsApp Phone Number ID',
   'Enable Whatsapp Number Popup' => 'Enable Whatsapp Number Popup',
+  'Snoonu Extra' => 'Snoonu Extra',
+  'Zadkom Extra' => 'Zadkom Extra',
+  'Khedmah Extra' => 'Khedmah Extra',
 );

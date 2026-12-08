@@ -295,9 +295,10 @@ class OrderSyncController extends Controller
     /**
      * Replace the target detail set with the complete detail set from the source.
      *
-     * Order edits create new detail IDs. Upserting the new IDs alone leaves the
-     * old IDs on the live database, so the target must remove rows for this order
-     * that are no longer present in the source payload.
+     * The source now preserves detail IDs for existing lines, but this
+     * reconciliation is still required for legacy orders, previously-created
+     * duplicate rows, and lines explicitly removed from a complete source
+     * payload. The caller must provide the complete authoritative detail set.
      */
     private function syncOrderDetails($orderId, array $details): void
     {

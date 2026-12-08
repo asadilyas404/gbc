@@ -339,6 +339,7 @@ class SyncBranchesRestaurantsJob implements ShouldQueue
             }
 
             Artisan::call('config:cache');
+            Artisan::call('queue:restart');
 
             $this->sendSyncStateUpdate((int) $branchId, $latestSyncedTimestamps);
 

@@ -570,6 +570,14 @@ class POSController extends Controller
             $data['variation_option_ids'] = $request->option_ids ?? null;
             $data['options_changed'] = $request->options_changed ?? 0;
 
+            // Keep the persisted order-detail identity when editing an existing
+            // cart line. New cart lines do not have this value and receive a
+            // global ID only when the order is saved.
+            $originalItem = $request->session()->get('cart', collect([]))[$request->cart_item_key ?? ''] ?? null;
+            if ($orderId && is_array($originalItem) && !empty($originalItem['order_detail_id'])) {
+                $data['order_detail_id'] = $originalItem['order_detail_id'];
+            }
+
             $variations = [];
             $variation_price = 0;
             $addon_price = 0;
@@ -658,7 +666,6 @@ class POSController extends Controller
                 $request->boolean('use_food_default')
             ) ? 'food_default' : ($data['discount'] > 0 ? 'manual' : 'none');
             // Editing a saved default retains its original rate even if ERP has since changed it.
-            $originalItem = $request->session()->get('cart', collect([]))[$request->cart_item_key ?? ''] ?? null;
             if (is_array($originalItem) && ($originalItem['discount_source'] ?? null) === 'food_default'
                 && (string) ($originalItem['id'] ?? '') === (string) $product->id
                 && (empty($data['pos_discount_type']) || ($request->boolean('use_food_default') && (string) $data['pos_discount_type'] === '1'))
@@ -741,6 +748,10 @@ class POSController extends Controller
 
                             $currentItemInCart = $cartService->withQuantity($currentItemInCart, $differenceInQty);
                             $currentItemInCart['is_deleted'] = 'Y';
+                            // The reduced/cancelled quantity is a separate
+                            // historical detail row and must not reuse the
+                            // active line's primary key.
+                            unset($currentItemInCart['order_detail_id']);
                             $currentItemInCart['cancel_reason'] = $data['cancel_reason'] ?? '1';
                             $currentItemInCart['cooking_status'] = $data['cooking_status'] ?? '1';
                             $currentItemInCart['cancel_text'] = 'Quantity Reduced from POS';
@@ -1484,20 +1495,46 @@ class POSController extends Controller
             } 
 
             $dirttyOrderDetails = [];
+            $existingDetailIds = [];
             if ($editing_order_id) {
                 $dirtyOrder = OrderDetail::where('order_id', $order->id);
                 $dirttyOrderDetails = $dirtyOrder->get()->toArray();
-                $dirtyOrder->delete();
+                $existingDetailIds = $dirtyOrder->pluck('id')->map(fn ($id) => (string) $id)->all();
             }
 
-            // Prepare new order details
+            // Preserve existing detail IDs during edits. Only genuinely new
+            // cart lines receive a new global ID.
+            $currentDetailIds = [];
             foreach ($order_details as $key => $item) {
-                $order_details[$key]['id'] = Helpers::generateGlobalId($branchId, 'order_details');
+                $detailId = $item['order_detail_id'] ?? null;
+                unset($order_details[$key]['order_detail_id']);
+
+                if ($editing_order_id && $detailId !== null
+                    && in_array((string) $detailId, $existingDetailIds, true)) {
+                    $order_details[$key]['id'] = $detailId;
+                    $currentDetailIds[] = (string) $detailId;
+                } else {
+                    $order_details[$key]['id'] = Helpers::generateGlobalId($branchId, 'order_details');
+                }
                 $order_details[$key]['order_id'] = $order->id;
             }
 
-            // Insert new order details
-            OrderDetail::insert($order_details);
+            if ($editing_order_id) {
+                // Remove only rows no longer represented by the authoritative
+                // edit payload. Rows marked is_deleted=Y remain represented
+                // and therefore retain their original IDs.
+                $staleDetails = OrderDetail::where('order_id', $order->id);
+                if (!empty($currentDetailIds)) {
+                    $staleDetails->whereNotIn('id', $currentDetailIds);
+                }
+                $staleDetails->delete();
+            }
+
+            foreach ($order_details as $detail) {
+                DB::connection('oracle')
+                    ->table('order_details')
+                    ->updateOrInsert(['id' => $detail['id']], $detail);
+            }
 
             // Fetch new details after insert
             $newOrderDetails = OrderDetail::where('order_id', $order->id)->get()->toArray();
@@ -1711,6 +1748,7 @@ class POSController extends Controller
 
             $cart[] = [
                 'id' => $item->food_id,
+                'order_detail_id' => $item->id,
                 'name' => $food['name'] ?? '',
                 'quantity' => $item->quantity,
                 'price' => $item->price + $variation_price,

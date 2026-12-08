@@ -12,6 +12,8 @@ class CallCenterSchema
         $this->createSequence('call_center_zones_seq');
         $this->createSequence('order_requests_seq');
         $this->createSequence('order_req_details_seq');
+        $this->createSequence('driver_avail_logs_seq');
+        $this->createSequence('driver_order_logs_seq');
 
         if (!$this->tableExists('call_center_settings')) {
             DB::statement("
@@ -79,10 +81,14 @@ class CallCenterSchema
             DB::statement('ALTER TABLE order_requests ADD (delivery_type VARCHAR2(20) NULL)');
         }
 
-        foreach (['accepted_at', 'rejected_at', 'ready_at'] as $column) {
+        foreach (['accepted_at', 'rejected_at', 'ready_at', 'driver_picked_at', 'driver_delivered_at', 'driver_back_at'] as $column) {
             if ($this->tableExists('order_requests') && !$this->columnExists('order_requests', $column)) {
                 DB::statement('ALTER TABLE order_requests ADD (' . $column . ' TIMESTAMP NULL)');
             }
+        }
+
+        if ($this->tableExists('order_requests') && !$this->columnExists('order_requests', 'driver_trip')) {
+            DB::statement('ALTER TABLE order_requests ADD (driver_trip NUMBER NULL)');
         }
 
         if (!$this->tableExists('order_request_details')) {
@@ -108,6 +114,55 @@ class CallCenterSchema
             DB::statement("ALTER TABLE orders ADD (call_center_order CHAR(1) DEFAULT 'N')");
         }
 
+        if (!$this->columnExists('orders', 'driver_employee_id')) {
+            DB::statement('ALTER TABLE orders ADD (driver_employee_id NUMBER NULL)');
+        }
+        if (!$this->columnExists('orders', 'driver_picked_at')) {
+            DB::statement('ALTER TABLE orders ADD (driver_picked_at TIMESTAMP NULL)');
+        }
+        if (!$this->columnExists('orders', 'driver_handed_at')) {
+            DB::statement('ALTER TABLE orders ADD (driver_handed_at TIMESTAMP NULL)');
+        }
+
+        if (!$this->tableExists('driver_availability')) {
+            DB::statement("
+                CREATE TABLE driver_availability (
+                    user_id NUMBER PRIMARY KEY,
+                    restaurant_id NUMBER NOT NULL,
+                    available CHAR(1) DEFAULT 'N',
+                    last_back_at TIMESTAMP NULL,
+                    updated_at TIMESTAMP NULL
+                )
+            ");
+        }
+
+        if (!$this->tableExists('driver_availability_logs')) {
+            DB::statement("
+                CREATE TABLE driver_availability_logs (
+                    id NUMBER PRIMARY KEY,
+                    user_id NUMBER NOT NULL,
+                    restaurant_id NUMBER NOT NULL,
+                    available CHAR(1) NOT NULL,
+                    created_at TIMESTAMP NULL
+                )
+            ");
+        }
+
+        if (!$this->tableExists('driver_order_logs')) {
+            DB::statement("
+                CREATE TABLE driver_order_logs (
+                    id NUMBER PRIMARY KEY,
+                    order_id NUMBER NULL,
+                    restaurant_id NUMBER NOT NULL,
+                    driver_employee_id NUMBER NULL,
+                    previous_driver_employee_id NUMBER NULL,
+                    actor_id NUMBER NULL,
+                    action VARCHAR2(30) NOT NULL,
+                    created_at TIMESTAMP NULL
+                )
+            ");
+        }
+
         $now = now();
         foreach ([
             'preparation_minutes' => (string) config('callcenter.preparation_minutes', 20),
@@ -126,7 +181,7 @@ class CallCenterSchema
 
     public static function nextId(string $sequence): int
     {
-        $allowed = ['call_center_zones_seq', 'order_requests_seq', 'order_req_details_seq'];
+        $allowed = ['call_center_zones_seq', 'order_requests_seq', 'order_req_details_seq', 'driver_avail_logs_seq', 'driver_order_logs_seq'];
         if (!in_array($sequence, $allowed, true)) {
             throw new RuntimeException('Unknown sequence.');
         }

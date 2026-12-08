@@ -18,38 +18,21 @@ class CallRequestController extends Controller
     {
         $this->assertBranchInbox();
 
+        return view('vendor-views.call-requests.index', $this->inboxData($request->query('status', 'pending')));
+    }
+
+    public function feed(Request $request)
+    {
+        $this->assertBranchInbox();
+
         $status = $request->query('status', 'pending');
-        if (!in_array($status, ['pending', 'accepted', 'rejected'], true)) {
-            $status = 'pending';
-        }
+        $data = $this->inboxData($status);
+        $data['embedded'] = true;
 
-        $branchId = Helpers::get_restaurant_id();
-        $requests = OrderRequest::query()
-            ->with(['details', 'branch', 'order'])
-            ->where('restaurant_id', $branchId)
-            ->where('status', $status)
-            ->orderBy('created_at', 'desc')
-            ->get();
-
-        $counts = [
-            'pending' => OrderRequest::query()
-                ->where('restaurant_id', $branchId)
-                ->where('status', 'pending')
-                ->count(),
-            'accepted' => OrderRequest::query()
-                ->where('restaurant_id', $branchId)
-                ->where('status', 'accepted')
-                ->count(),
-            'rejected' => OrderRequest::query()
-                ->where('restaurant_id', $branchId)
-                ->where('status', 'rejected')
-                ->count(),
-        ];
-
-        return view('vendor-views.call-requests.index', [
-            'requests' => $requests,
-            'status' => $status,
-            'counts' => $counts,
+        return response()->json([
+            'pending' => $data['counts']['pending'],
+            'status' => $data['status'],
+            'html' => view('vendor-views.call-requests._inbox', $data)->render(),
         ]);
     }
 
@@ -75,29 +58,17 @@ class CallRequestController extends Controller
         $orderRequest->load('details');
 
         if ($orderRequest->status !== 'pending' || $orderRequest->order_id) {
-            Toastr::error('This request can no longer be accepted.');
-
-            return back();
+            return $this->finishInbox(false, 'This request can no longer be accepted.', 'pending', $orderRequest->id);
         }
 
         try {
             [$cartItems, $partnerId] = $this->cartFromRequest($orderRequest);
         } catch (ValidationException $exception) {
-            Toastr::error(collect($exception->errors())->flatten()->first());
-
-            return redirect()->route('vendor.call-requests.index', [
-                'status' => 'pending',
-                'open' => $orderRequest->id,
-            ]);
+            return $this->finishInbox(false, collect($exception->errors())->flatten()->first(), 'pending', $orderRequest->id);
         }
 
         if (count($cartItems) < 1) {
-            Toastr::error('This request has no items.');
-
-            return redirect()->route('vendor.call-requests.index', [
-                'status' => 'pending',
-                'open' => $orderRequest->id,
-            ]);
+            return $this->finishInbox(false, 'This request has no items.', 'pending', $orderRequest->id);
         }
 
         $claimed = OrderRequest::query()
@@ -114,9 +85,7 @@ class CallRequestController extends Controller
             ]);
 
         if (!$claimed) {
-            Toastr::error('This request can no longer be accepted.');
-
-            return back();
+            return $this->finishInbox(false, 'This request can no longer be accepted.', 'pending', $orderRequest->id);
         }
 
         $previousLastOrder = session('last_order');
@@ -174,10 +143,7 @@ class CallRequestController extends Controller
 
             $this->restoreSessionCart($savedCart, $savedAddress, $savedEditing, $savedPartner);
 
-            return redirect()->route('vendor.call-requests.index', [
-                'status' => 'pending',
-                'open' => $orderRequest->id,
-            ]);
+            return $this->finishInbox(false, $this->placeOrderFailureMessage(), 'pending', $orderRequest->id);
         }
 
         $order = Order::query()->find($orderId);
@@ -201,9 +167,9 @@ class CallRequestController extends Controller
 
         $this->restoreSessionCart($savedCart, $savedAddress, $savedEditing, $savedPartner);
 
-        Toastr::success('Request accepted. Order sent to the kitchen.');
+        CallCenter::notifyBranch((int) Helpers::get_restaurant_id());
 
-        return redirect()->route('vendor.call-requests.index', ['status' => 'accepted']);
+        return $this->finishInbox(true, 'Request accepted. Order sent to the kitchen.', 'accepted');
     }
 
     public function reject(Request $request, $id)
@@ -216,9 +182,7 @@ class CallRequestController extends Controller
 
         $orderRequest = $this->branchRequest($id);
         if ($orderRequest->status !== 'pending') {
-            Toastr::error('This request can no longer be rejected.');
-
-            return back();
+            return $this->finishInbox(false, 'This request can no longer be rejected.', 'pending', $orderRequest->id);
         }
 
         $orderRequest->update([
@@ -228,21 +192,78 @@ class CallRequestController extends Controller
             'accepted_at' => null,
         ]);
 
-        Toastr::success('Request rejected.');
+        CallCenter::notifyBranch((int) Helpers::get_restaurant_id());
 
-        return redirect()->route('vendor.call-requests.index', ['status' => 'rejected']);
+        return $this->finishInbox(true, 'Request rejected.', 'rejected');
+    }
+
+    private function placeOrderFailureMessage(): string
+    {
+        $messages = session()->get('toastr::messages', []);
+        if (is_array($messages)) {
+            $last = end($messages);
+            if (is_array($last) && !empty($last['message'])) {
+                return $last['message'];
+            }
+        }
+
+        return 'Failed to place order.';
+    }
+
+    private function inboxData(string $status): array
+    {
+        if (!in_array($status, ['pending', 'accepted', 'rejected'], true)) {
+            $status = 'pending';
+        }
+
+        $branchId = Helpers::get_restaurant_id();
+        $requests = OrderRequest::query()
+            ->with(['details', 'branch', 'order'])
+            ->where('restaurant_id', $branchId)
+            ->where('status', $status)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return [
+            'requests' => $requests,
+            'status' => $status,
+            'embedded' => false,
+            'counts' => [
+                'pending' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'pending')->count(),
+                'accepted' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'accepted')->count(),
+                'rejected' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'rejected')->count(),
+            ],
+        ];
+    }
+
+    private function finishInbox(bool $ok, string $message, string $status, $openId = null)
+    {
+        if (request()->expectsJson() || request()->boolean('embedded')) {
+            return response()->json([
+                'ok' => $ok,
+                'message' => $message,
+                'status' => $status,
+                'open' => $openId,
+            ], $ok ? 200 : 422);
+        }
+
+        if ($ok) {
+            Toastr::success($message);
+        } else {
+            Toastr::error($message);
+        }
+
+        $params = ['status' => $status];
+        if ($openId) {
+            $params['open'] = $openId;
+        }
+
+        return redirect()->route('vendor.call-requests.index', $params);
     }
 
     private function assertBranchInbox(): void
     {
-        if (!CallCenter::enabled() || CallCenter::isAgent()) {
-            abort(403);
-        }
-
-        $canSee = Helpers::employee_module_permission_check('kitchen_orders')
-            || Helpers::employee_module_permission_check('order');
-
-        if (!$canSee) {
+        if (!CallCenter::canSeeBranchInbox()) {
             abort(403);
         }
     }

@@ -371,13 +371,17 @@
                     <div class="order-date-display">
                         <div>
                             <span class="text-muted">Order Date:</span>
-                            <span class="fw-bold {{ $orderDate ? 'text-primary' : 'text-muted' }}">
-                                @if ($orderDate)
-                                    {{ \Carbon\Carbon::parse($orderDate)->format('F j, Y') }}
-                                @else
-                                    Not set
-                                @endif
-                            </span>
+                            @if (!empty($callCenterMode))
+                                <span class="fw-bold text-primary">{{ \Carbon\Carbon::now(config('timezone') ?: 'Asia/Muscat')->format('F j, Y') }}</span>
+                            @else
+                                <span class="fw-bold {{ $orderDate ? 'text-primary' : 'text-muted' }}">
+                                    @if ($orderDate)
+                                        {{ \Carbon\Carbon::parse($orderDate)->format('F j, Y') }}
+                                    @else
+                                        Not set
+                                    @endif
+                                </span>
+                            @endif
                         </div>
                     </div>
 

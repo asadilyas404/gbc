@@ -62,7 +62,7 @@
             <div class="form-group">
                 <label for="cc_address">{{ translate('messages.address') }}</label>
                 @if ($callCenterMapKey)
-                    <small class="text-muted d-block mb-1">Drop a pin on the map to fill this in.</small>
+                    <small class="text-muted d-block mb-1">Optional. Drop a pin on the map to fill this in.</small>
                 @endif
                 <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500" required>{{ old('address') }}</textarea>
             </div>
@@ -117,6 +117,8 @@
         const ZONES = @json($zoneOptions);
         const PREP = {{ (int) $callCenterPreparationMinutes }};
         const HANDOVER = {{ (int) $callCenterHandoverMinutes }};
+        const JOBS = @json($callCenterQueueJobs ?? []);
+        const DRIVER_FLEET = @json($callCenterDriverFleet ?? []);
         const WAITING_URL = @json(route('vendor.call-center.waiting'));
 
         function fillZones(select, branchId, selected) {
@@ -149,6 +151,84 @@
             });
         }
 
+        function quoteFor(branchId, drive, type, zoneId) {
+            const jobs = JOBS[String(branchId)] || [];
+            const delivery = type === 'delivery';
+            let kitchen = 0;
+            const drops = [];
+            jobs.forEach(function (job, index) {
+                if (!job.cooked) kitchen += PREP;
+                if (!job.delivery) return;
+                drops.push({
+                    zone: job.zone ? String(job.zone) : ('order-' + index),
+                    drive: Number(job.drive) || 0,
+                    ready: job.cooked ? 0 : kitchen,
+                    quote: false,
+                });
+            });
+            kitchen += PREP;
+            if (delivery) {
+                drops.push({
+                    zone: zoneId ? String(zoneId) : 'quote',
+                    drive: Number(drive) || 0,
+                    ready: kitchen,
+                    quote: true,
+                });
+            }
+            const batches = {};
+            drops.forEach(function (drop, index) {
+                if (!batches[drop.zone]) {
+                    batches[drop.zone] = { drive: drop.drive, ready: drop.ready, drops: [], order: index };
+                }
+                batches[drop.zone].drive = Math.max(batches[drop.zone].drive, drop.drive);
+                batches[drop.zone].ready = Math.max(batches[drop.zone].ready, drop.ready);
+                batches[drop.zone].drops.push(drop);
+            });
+            const batchList = Object.keys(batches).map(function (key) { return batches[key]; });
+            batchList.sort(function (left, right) {
+                if (left.ready === right.ready) return left.order - right.order;
+                return left.ready - right.ready;
+            });
+            const fleet = DRIVER_FLEET[String(branchId)] || { free_at: [], on_duty: 0 };
+            const onDuty = Number(fleet.on_duty) || 0;
+            let drivers = onDuty ? (fleet.free_at || []).map(function (minutes) { return Number(minutes) || 0; }) : null;
+            if (drivers && !drivers.length) drivers = [0];
+            let eta = kitchen;
+            let driverWait = 0;
+            let shared = 0;
+            let handovers = delivery ? 1 : 0;
+            batchList.forEach(function (batch) {
+                let driverFreeAt = 0;
+                let depart = batch.ready;
+                if (drivers) {
+                    let driverIndex = 0;
+                    drivers.forEach(function (freeAt, index) {
+                        if (freeAt < drivers[driverIndex]) driverIndex = index;
+                    });
+                    driverFreeAt = drivers[driverIndex];
+                    depart = Math.max(driverFreeAt, batch.ready);
+                    drivers[driverIndex] = depart + (batch.drive * 2) + (HANDOVER * batch.drops.length);
+                }
+                batch.drops.forEach(function (drop, position) {
+                    if (!drop.quote) return;
+                    shared = batch.drops.length - 1;
+                    driverWait = Math.max(0, driverFreeAt - kitchen);
+                    handovers = position + 1;
+                    eta = depart + batch.drive + (HANDOVER * handovers);
+                });
+            });
+            return {
+                eta: delivery ? eta : kitchen,
+                kitchen: kitchen,
+                ahead: jobs.filter(function (job) { return !job.cooked; }).length,
+                driverWait: delivery ? driverWait : 0,
+                shared: delivery ? shared : 0,
+                drive: Number(drive) || 0,
+                handovers: handovers,
+                onDuty: Number(fleet.on_duty) || 0,
+            };
+        }
+
         function showEta(select, target) {
             if (!select || !target) return null;
             const minutes = select.options[select.selectedIndex] ? select.options[select.selectedIndex].dataset.minutes : '';
@@ -156,9 +236,30 @@
                 target.textContent = 'Choose a zone to see the time.';
                 return null;
             }
-            const told = PREP + Number(minutes) + HANDOVER;
-            target.textContent = 'Tell the customer: ' + told + ' minutes.';
-            return told;
+            const form = select.form;
+            const branchField = form ? form.querySelector('[name="restaurant_id"]') : null;
+            const typeField = form ? form.querySelector('input[name="delivery_type"]:checked') : null;
+            const type = typeField ? typeField.value : (form && form.dataset.deliveryType ? form.dataset.deliveryType : 'delivery');
+            const quote = quoteFor(branchField ? branchField.value : '', Number(minutes || 0), type, select.value);
+            let text = 'Tell the customer: ' + quote.eta + ' minutes. ' + quote.kitchen + ' minutes in the kitchen';
+            if (quote.ahead > 0) {
+                text += ' (' + quote.ahead + (quote.ahead === 1 ? ' order' : ' orders') + ' ahead)';
+            }
+            if (type === 'delivery') {
+                if (quote.shared > 0) {
+                    text += '. The driver takes this with ' + quote.shared + (quote.shared === 1 ? ' other order' : ' other orders') + ' in the same zone';
+                }
+                if (quote.driverWait > 0) {
+                    text += ', ' + quote.driverWait + ' minutes until the driver is free';
+                }
+                text += ', ' + quote.drive + ' minutes to the zone and ' + (HANDOVER * quote.handovers) + ' minutes to hand over';
+                if (!quote.onDuty) {
+                    text += '. No driver is on duty';
+                }
+            }
+            text += '.';
+            target.textContent = text;
+            return quote.eta;
         }
 
         function saveDraft() {
@@ -278,6 +379,9 @@
         $('#zone_id').on('change', function () {
             showEta(this, document.getElementById('customer-eta'));
             saveDraft();
+        });
+        $('#request-form').on('change', 'input[name="delivery_type"]', function () {
+            showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
         });
         $('#request-form').on('keydown', 'input', function (event) {
             if (event.key === 'Enter') event.preventDefault();

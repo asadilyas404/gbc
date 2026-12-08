@@ -45,6 +45,9 @@ class Order extends Model
         'extra_packaging_amount' => 'float',
         'is_pushed' => 'string',
         'call_center_order' => 'string',
+        'driver_employee_id' => 'integer',
+        'driver_picked_at' => 'datetime',
+        'driver_handed_at' => 'datetime',
         'printed' => 'boolean',
         'session_id' => 'string',
         'partner_id',
@@ -143,6 +146,11 @@ class Order extends Model
     public function delivery_man()
     {
         return $this->belongsTo(DeliveryMan::class, 'delivery_man_id');
+    }
+
+    public function callRequest()
+    {
+        return $this->hasOne(OrderRequest::class, 'order_id');
     }
 
     public function customer()

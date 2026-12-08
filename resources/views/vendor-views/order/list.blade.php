@@ -238,6 +238,77 @@
         .bg-card-mine-order{
             background-color: #00800012 !important;
         }
+
+        .call-request-alert-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-left: auto;
+            border: 1px solid #d5dce8;
+            background: #fff;
+            color: #1e2022;
+            border-radius: 999px;
+            padding: 0.4rem 0.85rem 0.4rem 0.7rem;
+            font-weight: 600;
+            line-height: 1.2;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+        }
+
+        .call-request-alert-btn:hover,
+        .call-request-alert-btn:focus {
+            background: #f8fafd;
+            color: #1e2022;
+            border-color: #b8c4d6;
+        }
+
+        .call-request-alert-btn .call-request-bell {
+            font-size: 1.15rem;
+            color: #677788;
+        }
+
+        .call-request-alert-btn .call-request-count {
+            min-width: 1.35rem;
+            height: 1.35rem;
+            padding: 0 0.35rem;
+            border-radius: 999px;
+            background: #e7eaf3;
+            color: #677788;
+            font-size: 0.75rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .call-request-alert-btn.is-pending {
+            border-color: #f5c16c;
+            background: #fff8e8;
+            color: #8a5a00;
+        }
+
+        .call-request-alert-btn.is-pending .call-request-bell {
+            color: #f5a400;
+        }
+
+        .call-request-alert-btn.is-pending .call-request-count {
+            background: #dc3545;
+            color: #fff;
+        }
+
+        @keyframes callRequestBellRing {
+            0%, 55%, 100% { transform: rotate(0); }
+            8% { transform: rotate(18deg); }
+            16% { transform: rotate(-16deg); }
+            24% { transform: rotate(14deg); }
+            32% { transform: rotate(-10deg); }
+            40% { transform: rotate(6deg); }
+        }
+
+        .call-request-alert-btn.is-ringing .call-request-bell {
+            display: inline-block;
+            color: #f5a400;
+            transform-origin: top center;
+            animation: callRequestBellRing 1.15s ease-in-out infinite;
+        }
     </style>
 @endpush
 
@@ -249,7 +320,7 @@
     <div class="content container-fluid">
         <!-- Page Header -->
         <div class="page-header pt-0 pb-2">
-            <div class="d-flex flex-wrap justify-content-between">
+            <div class="d-flex flex-wrap justify-content-between align-items-center">
                 <div class="d-flex align-items-center">
                     <h2 class="page-header-title align-items-center text-capitalize py-2 mr-2">
                     <div class="card-header-icon d-inline-flex mr-2 img">
@@ -319,6 +390,13 @@
                         </div>
                     </div>
                 </div>
+            @endif
+            @if (\App\Services\CallCenter::canSeeBranchInbox() && in_array($st, ['all', 'unpaid', 'draft'], true))
+                <button type="button" class="btn call-request-alert-btn" id="open-order-call-requests">
+                    <i class="tio-notifications-on call-request-bell"></i>
+                    <span>Call requests</span>
+                    <span class="call-request-count" id="order-call-request-count">0</span>
+                </button>
             @endif
         </div>
         <!-- End Page Header -->
@@ -694,6 +772,41 @@
         </div>
     </div>
 
+    @if (\App\Services\CallCenter::canSeeBranchInbox() && in_array($st, ['all', 'unpaid', 'draft'], true))
+        <audio id="call-request-sound" preload="auto">
+            <source src="{{ asset('sounds/notification.wav') }}" type="audio/wav">
+        </audio>
+        <div class="modal fade" id="order-call-requests-modal" tabindex="-1">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title mb-0">Call requests</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body" id="order-call-requests-body">
+                        <p class="text-muted mb-0">Loading requests…</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if (\App\Services\CallCenter::canSeeBranchInbox())
+        <div class="modal fade" id="assign-driver-modal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title mb-0">Assign driver</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <div class="modal-body p-0" id="assign-driver-body">
+                        <p class="text-muted p-3 mb-0">Loading drivers…</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @include('vendor-views.pos.orderFinalModal')
 
     @include('vendor-views.partials._order-sound-manager', ['soundMode' => 'once'])
@@ -706,8 +819,94 @@
     <script>
         "use strict";
         const currentStatusFilter = '{{ $st }}';
+        const callRequestFeedUrl = @json(route('vendor.call-requests.feed'));
+        let callRequestDialogStatus = 'pending';
+        let lastCallRequestCount = null;
+        let callRequestBurstTimers = [];
+
+        function loadCallRequestDialog(status) {
+            callRequestDialogStatus = status || 'pending';
+            $('#order-call-requests-body').html('<p class="text-muted mb-0">Loading requests…</p>');
+            return $.get(callRequestFeedUrl, { status: callRequestDialogStatus }).done(function (data) {
+                setCallRequestAlert(Number(data.pending || 0));
+                $('#order-call-requests-body').html(data.html || '');
+            }).fail(function () {
+                $('#order-call-requests-body').html('<p class="text-danger mb-0">The requests could not be loaded.</p>');
+            });
+        }
+
+        function playCallRequestSound() {
+            if (typeof playNotificationSound === 'function') {
+                playNotificationSound();
+                return;
+            }
+            const sound = document.getElementById('call-request-sound');
+            if (!sound) return;
+            sound.currentTime = 0;
+            const promise = sound.play();
+            if (promise && typeof promise.catch === 'function') {
+                promise.catch(function () {});
+            }
+        }
+
+        function stopCallRequestBurst() {
+            callRequestBurstTimers.forEach(function (timer) {
+                clearTimeout(timer);
+            });
+            callRequestBurstTimers = [];
+            $('#open-order-call-requests').removeClass('is-ringing');
+        }
+
+        function startCallRequestBurst() {
+            stopCallRequestBurst();
+            const button = $('#open-order-call-requests');
+            button.addClass('is-ringing');
+            [0, 2500, 5000].forEach(function (delay, index) {
+                callRequestBurstTimers.push(setTimeout(function () {
+                    playCallRequestSound();
+                    if (index === 2) {
+                        button.removeClass('is-ringing');
+                    }
+                }, delay));
+            });
+        }
+
+        function setCallRequestAlert(pending) {
+            const button = $('#open-order-call-requests');
+            if (!button.length) return;
+            const previous = lastCallRequestCount;
+            lastCallRequestCount = pending;
+            $('#order-call-request-count').text(pending);
+            if (pending > 0) {
+                button.addClass('is-pending');
+                if (previous === null || pending > previous) {
+                    startCallRequestBurst();
+                }
+            } else {
+                button.removeClass('is-pending');
+                stopCallRequestBurst();
+            }
+        }
+
+        function refreshOrderCallRequests() {
+            if (!$('#open-order-call-requests').length) return;
+            const status = $('#order-call-requests-modal').hasClass('show') ? callRequestDialogStatus : 'pending';
+            $.get(callRequestFeedUrl, { status: status }).done(function (data) {
+                setCallRequestAlert(Number(data.pending || 0));
+                const detailOpen = $('#order-call-requests-body .cr-detail:not(.d-none)').length > 0;
+                if ($('#order-call-requests-modal').hasClass('show') && !detailOpen) {
+                    $('#order-call-requests-body').html(data.html || '');
+                }
+            });
+        }
+
+        $(document).on('click', '#open-order-call-requests', function () {
+            $('#order-call-requests-modal').modal('show');
+            loadCallRequestDialog('pending');
+        });
 
         $(document).on('ready', function() {
+            refreshOrderCallRequests();
             Pusher.logToConsole = true;
             const localWsHost = window.location.hostname;
             const pusherKey = '{{ env('PUSHER_APP_KEY', 'app-key') }}';
@@ -907,6 +1106,7 @@
                         console.warn("Order list sync request failed or timed out:", status, error);
                     },
                     complete: function () {
+                        refreshOrderCallRequests();
                         isSyncingOrderList = false;
                         if (orderFallbackActive) {
                             scheduleNextOrderFallbackSync();
@@ -919,6 +1119,12 @@
             var channel = pusher.subscribe('my-channel');
             channel.bind('my-event', function(data) {
                 console.log('[DEBUG] Order list my-event received:', data);
+                if (data.event_type === 'call_request') {
+                    if (!data.branch_id || !window.currentBranchId || parseInt(data.branch_id) === parseInt(window.currentBranchId)) {
+                        refreshOrderCallRequests();
+                    }
+                    return;
+                }
                 if (data.branch_id && window.currentBranchId && parseInt(data.branch_id) !== parseInt(window.currentBranchId)) {
                     console.log('[DEBUG] Order list branch_id mismatch (' + data.branch_id + ' != ' + window.currentBranchId + '). Skipping.');
                     return;
@@ -1778,5 +1984,22 @@
     </script>
 
 
+@endpush
+
+@push('script_2')
+    <script>
+        $(document).on('click', '.assign-driver-btn', function () {
+            var orderId = $(this).data('order-id');
+            $('#assign-driver-body').html('<p class="text-muted p-3 mb-0">Loading drivers…</p>');
+            $('#assign-driver-modal').modal('show');
+            $.get('{{ url('/') }}/restaurant-panel/driver/available/' + orderId)
+                .done(function (html) {
+                    $('#assign-driver-body').html(html);
+                })
+                .fail(function () {
+                    $('#assign-driver-body').html('<p class="text-danger p-3 mb-0">Could not load drivers.</p>');
+                });
+        });
+    </script>
 @endpush
 

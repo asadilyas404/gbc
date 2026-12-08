@@ -27,6 +27,10 @@ class OrderRequest extends Model
         'accepted_at' => 'datetime',
         'rejected_at' => 'datetime',
         'ready_at' => 'datetime',
+        'driver_picked_at' => 'datetime',
+        'driver_delivered_at' => 'datetime',
+        'driver_back_at' => 'datetime',
+        'driver_trip' => 'integer',
     ];
 
     protected static function booted()

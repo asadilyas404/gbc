@@ -145,7 +145,7 @@
             @if ($item->status !== 'accepted')
             <div class="border rounded p-3 mb-3">
                 <div class="text-muted small mb-2">Move to another branch</div>
-                <form action="{{ route($routePrefix . '.reassign', $item->id) }}" method="post" class="cc-move">
+                <form action="{{ route($routePrefix . '.reassign', $item->id) }}" method="post" class="cc-move" data-delivery-type="{{ $item->delivery_type }}">
                     @csrf
                     <div class="form-row align-items-end">
                         <div class="col-md-4 mb-2">

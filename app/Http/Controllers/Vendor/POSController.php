@@ -179,10 +179,7 @@ class POSController extends Controller
             }
         }
 
-        // BRANCH_ID is the stable namespace shared with the live sync server.
-        // Do not use the vendor's restaurant object here because each branch
-        // may run its own database with cloned restaurant records.
-        $branchId = config('constants.branch_id') ?: Helpers::get_restaurant_id();
+        $branchId = Helpers::get_restaurant_id();
         $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
         $orderDate = $branch ? $branch->orders_date : null;
         $orderPartners = DB::table('tbl_sale_order_partners')->orderBy('created_at')->get();
@@ -213,6 +210,8 @@ class POSController extends Controller
         $callCenterMapKey = null;
         $callCenterMapLat = 23.5880;
         $callCenterMapLng = 58.3829;
+        $callCenterQueueJobs = [];
+        $callCenterDriverFleet = [];
 
         if ($callCenterMode) {
             $callCenterInstalled = $this->callCenterTablesReady();
@@ -229,6 +228,12 @@ class POSController extends Controller
             $restaurantData = Helpers::get_restaurant_data();
             $callCenterMapLat = (float) ($restaurantData->latitude ?? 0) ?: 23.5880;
             $callCenterMapLng = (float) ($restaurantData->longitude ?? 0) ?: 58.3829;
+            if ($callCenterInstalled) {
+                foreach ($callCenterBranches as $branch) {
+                    $callCenterQueueJobs[(string) $branch->branch_id] = CallCenter::queueJobs((int) $branch->branch_id);
+                    $callCenterDriverFleet[(string) $branch->branch_id] = CallCenter::driverFleet((int) $branch->branch_id);
+                }
+            }
         }
 
         return view('vendor-views.pos.index-new', compact(
@@ -257,7 +262,9 @@ class POSController extends Controller
             'callCenterHandoverMinutes',
             'callCenterMapKey',
             'callCenterMapLat',
-            'callCenterMapLng'
+            'callCenterMapLng',
+            'callCenterQueueJobs',
+            'callCenterDriverFleet'
         ));
     }
 
@@ -1119,17 +1126,22 @@ class POSController extends Controller
         }
 
         $editing_order_id = session('editing_order_id');
+        $businessBranch = null;
         if (!$editing_order_id) {
-            $branchId = config('constants.branch_id') ?? Helpers::get_restaurant_id();
-            $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
-            $orderDate = $branch ? $branch->orders_date : null;
+            $businessBranch = DB::table('tbl_soft_branch')->where('branch_id', Helpers::get_restaurant_id())->first();
+            $orderDate = $businessBranch->orders_date ?? null;
             $tz = config('timezone') ?: 'Asia/Muscat';
             $previousDate = $orderDate ? Carbon::parse($orderDate) : null;
             $currentDate = Carbon::now($tz);
 
-            if ($previousDate && $previousDate->toDateString() != $currentDate->toDateString()
+            if (!$previousDate) {
+                Toastr::error('Branch business date is not set. Update the session date in printer settings before placing orders.');
+                return back();
+            }
+
+            if ($previousDate->toDateString() != $currentDate->toDateString()
                 && $currentDate->hour >= 8) {
-                Toastr::error('Session Date is outdated (' . ($previousDate ? $previousDate->format('d F, Y') : '') . '). Please update session date in printer settings before placing orders.');
+                Toastr::error('Session Date is outdated (' . $previousDate->format('d F, Y') . '). Please update session date in printer settings before placing orders.');
                 return back();
             }
         }
@@ -1272,14 +1284,13 @@ class POSController extends Controller
                 $order = new Order();
                 $order->id = Helpers::generateGlobalId($branchId);
                 $order->is_pushed = 'N';
-                $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
-                $orderDate = $branch ? $branch->orders_date : null;
+                $orderDate = $businessBranch->orders_date;
                 $order->order_date = $orderDate;
 
                 $today = Carbon::parse($orderDate);
 
                 // xxx: branch id
-                $branchPart = str_pad($branchId, 3, '0', STR_PAD_LEFT);
+                $branchPart = str_pad((string) Helpers::get_restaurant_id(), 3, '0', STR_PAD_LEFT);
 
                 // yyy: day number in year
                 $dayPart = str_pad($today->dayOfYear, 3, '0', STR_PAD_LEFT);

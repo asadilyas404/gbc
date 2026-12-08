@@ -167,8 +167,21 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
             Route::get('sync', 'KitchenController@realtime_sync')->name('sync');
         });
 
+        Route::group(['prefix' => 'driver', 'as' => 'driver.'], function () {
+            Route::get('available/{id}', 'DriverController@choices')->name('choices');
+            Route::post('assign/{id}', 'DriverController@assign')->name('assign');
+            Route::group(['middleware' => ['module:driver']], function () {
+                Route::get('/', 'DriverController@index')->name('index');
+                Route::post('availability', 'DriverController@availability')->name('availability');
+                Route::post('back', 'DriverController@back')->name('back');
+                Route::post('{id}/pick-up', 'DriverController@pickUp')->name('pick-up');
+                Route::post('{id}/hand-over', 'DriverController@handOver')->name('hand-over');
+            });
+        });
+
         Route::group(['prefix' => 'call-requests', 'as' => 'call-requests.'], function () {
             Route::get('/', 'CallRequestController@index')->name('index');
+            Route::get('feed', 'CallRequestController@feed')->name('feed');
             Route::get('{id}', 'CallRequestController@show')->name('show');
             Route::post('{id}/accept', 'CallRequestController@accept')->name('accept');
             Route::post('{id}/reject', 'CallRequestController@reject')->name('reject');

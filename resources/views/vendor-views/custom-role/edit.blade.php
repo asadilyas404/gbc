@@ -316,6 +316,15 @@
                                         for="call_center_settings">Call Center Settings</label>
                                 </div>
                             </div>
+                            <div class="check-item">
+                                <div class="form-group form-check form--check">
+                                    <input type="checkbox" name="modules[]" value="driver"
+                                        class="form-check-input system-checkbox" id="driver"
+                                        {{ in_array('driver', (array) json_decode($role['modules'])) ? 'checked' : '' }}>
+                                    <label class="form-check-label qcont"
+                                        for="driver">Driver</label>
+                                </div>
+                            </div>
                         </div>
                         <div class="btn--container mt-4 justify-content-end">
                             <button type="reset" class="btn btn--reset">{{ translate('messages.reset') }}</button>

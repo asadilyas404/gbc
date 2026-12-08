@@ -4,12 +4,28 @@ namespace App\Services;
 
 use App\CentralLogics\Helpers;
 use App\Models\CallCenterSetting;
+use App\Models\Order;
+use App\Models\OrderRequest;
+use Illuminate\Support\Facades\DB;
 
 class CallCenter
 {
     public static function enabled(): bool
     {
         return (bool) config('callcenter.enabled');
+    }
+
+    public static function notifyBranch(int $restaurantId): void
+    {
+        if ($restaurantId < 1) {
+            return;
+        }
+
+        try {
+            event(new \App\Events\myevent('call_request', $restaurantId, null, null, null, null, null, 'call_request'));
+        } catch (\Exception $exception) {
+            info('Call request event error: ' . $exception->getMessage());
+        }
     }
 
     /**
@@ -25,6 +41,16 @@ class CallCenter
         return Helpers::employee_module_permission_check('call_center');
     }
 
+    public static function canSeeBranchInbox(): bool
+    {
+        if (!self::enabled() || self::isAgent()) {
+            return false;
+        }
+
+        return Helpers::employee_module_permission_check('kitchen_orders')
+            || Helpers::employee_module_permission_check('order');
+    }
+
     public static function preparationMinutes(): int
     {
         return self::minutes('preparation_minutes', (int) config('callcenter.preparation_minutes', 20));
@@ -36,21 +62,231 @@ class CallCenter
     }
 
     /**
-     * Time told to the customer, and the drive back to the branch.
-     * The return trip is not included in the customer estimate.
+     * Open kitchen work at a branch: orders waiting or cooking on the branch
+     * business date, plus an accepted call request that has no kitchen order yet.
+     * An accepted request that already created an order is counted once, as that order.
+     * A delivery also carries its drive minutes so the driver queue can be timed.
      */
-    public static function quote(int $zoneDeliveryMinutes): array
+    public static function queueJobs(int $restaurantId): array
+    {
+        $jobs = [];
+        $orderDate = DB::table('tbl_soft_branch')->where('branch_id', $restaurantId)->value('orders_date');
+        if ($orderDate) {
+            $orders = Order::query()
+                ->where('restaurant_id', $restaurantId)
+                ->where('order_date', $orderDate)
+                ->whereIn('kitchen_status', ['pending', 'cooking'])
+                ->orderBy('created_at')
+                ->get(['id', 'order_type', 'created_at']);
+            $orderIds = $orders->pluck('id')->filter()->all();
+            $requests = $orderIds
+                ? OrderRequest::query()->whereIn('order_id', $orderIds)->get(['order_id', 'zone_id', 'zone_delivery_minutes'])
+                : collect();
+            $byOrder = [];
+            foreach ($requests as $request) {
+                $byOrder[(string) $request->order_id] = $request;
+            }
+            foreach ($orders as $order) {
+                $request = $byOrder[(string) $order->id] ?? null;
+                $jobs[] = [
+                    'at' => optional($order->created_at)->timestamp ?? 0,
+                    'delivery' => $order->order_type === 'delivery',
+                    'drive' => max(0, (int) ($request->zone_delivery_minutes ?? 0)),
+                    'zone' => $request && $request->zone_id ? (string) $request->zone_id : null,
+                    'cooked' => false,
+                ];
+            }
+
+            $waiting = OrderRequest::query()
+                ->where('restaurant_id', $restaurantId)
+                ->where('status', 'accepted')
+                ->where('delivery_type', 'delivery')
+                ->whereNotNull('ready_at')
+                ->whereNull('driver_picked_at')
+                ->whereHas('order', function ($query) use ($orderDate) {
+                    $query->where('order_date', $orderDate)->whereNull('driver_picked_at');
+                })
+                ->orderBy('ready_at')
+                ->get(['zone_id', 'zone_delivery_minutes', 'ready_at']);
+            foreach ($waiting as $request) {
+                $jobs[] = [
+                    'at' => optional($request->ready_at)->timestamp ?? 0,
+                    'delivery' => true,
+                    'drive' => max(0, (int) $request->zone_delivery_minutes),
+                    'zone' => $request->zone_id ? (string) $request->zone_id : null,
+                    'cooked' => true,
+                ];
+            }
+        }
+
+        $accepted = OrderRequest::query()
+            ->where('restaurant_id', $restaurantId)
+            ->where('status', 'accepted')
+            ->whereNull('ready_at')
+            ->whereNull('order_id')
+            ->get(['delivery_type', 'zone_id', 'zone_delivery_minutes', 'accepted_at']);
+        foreach ($accepted as $request) {
+            $jobs[] = [
+                'at' => optional($request->accepted_at)->timestamp ?? 0,
+                'delivery' => $request->delivery_type === 'delivery',
+                'drive' => max(0, (int) $request->zone_delivery_minutes),
+                'zone' => $request->zone_id ? (string) $request->zone_id : null,
+                'cooked' => false,
+            ];
+        }
+
+        usort($jobs, function (array $left, array $right) {
+            return $left['at'] <=> $right['at'];
+        });
+
+        return array_map(function (array $job) {
+            return [
+                'delivery' => $job['delivery'],
+                'drive' => $job['drive'],
+                'zone' => $job['zone'],
+                'cooked' => !empty($job['cooked']),
+            ];
+        }, $jobs);
+    }
+
+    public static function driverFleet(int $restaurantId): array
+    {
+        return DriverDesk::fleet($restaurantId);
+    }
+
+    public static function queueSlots(int $restaurantId): int
+    {
+        return count(array_filter(self::queueJobs($restaurantId), function (array $job) {
+            return empty($job['cooked']);
+        }));
+    }
+
+    /**
+     * Time told to the customer before a driver is assigned.
+     * The kitchen prepares one order at a time. The quote uses the on-duty
+     * driver who can deliver this order soonest. Same-zone orders still at
+     * the branch share one trip. The drive back is not added to this customer.
+     */
+    public static function quote(int $zoneDeliveryMinutes, ?int $restaurantId = null, ?string $deliveryType = 'delivery', ?int $zoneId = null): array
     {
         $preparation = self::preparationMinutes();
         $handover = self::handoverMinutes();
         $zoneDeliveryMinutes = max(0, $zoneDeliveryMinutes);
+        $delivery = ($deliveryType ?: 'delivery') === 'delivery';
+        $jobs = $restaurantId ? self::queueJobs($restaurantId) : [];
+        $fleet = $restaurantId ? self::driverFleet($restaurantId) : ['free_at' => [], 'on_duty' => 0];
+        $plan = self::deliveryPlan($jobs, $preparation, $handover, $delivery, $zoneDeliveryMinutes, $zoneId ? (string) $zoneId : null, $fleet['free_at']);
 
         return [
             'preparation_minutes' => $preparation,
+            'queue_slots' => count(array_filter($jobs, function (array $job) {
+                return empty($job['cooked']);
+            })),
+            'delivery_ahead' => $plan['delivery_ahead'],
+            'kitchen_minutes' => $plan['kitchen_minutes'],
+            'driver_wait_minutes' => $plan['driver_wait_minutes'],
+            'shared_orders' => $plan['shared_orders'],
             'zone_delivery_minutes' => $zoneDeliveryMinutes,
-            'handover_minutes' => $handover,
-            'customer_eta_minutes' => $preparation + $zoneDeliveryMinutes + $handover,
-            'driver_return_minutes' => $zoneDeliveryMinutes,
+            'handover_minutes' => $delivery ? $handover : 0,
+            'customer_eta_minutes' => $plan['customer_eta_minutes'],
+            'driver_return_minutes' => $delivery ? $zoneDeliveryMinutes : 0,
+            'drivers_on_duty' => (int) ($fleet['on_duty'] ?? 0),
+        ];
+    }
+
+    private static function deliveryPlan(array $jobs, int $preparation, int $handover, bool $delivery, int $drive, ?string $zone, array $driverFreeAt = []): array
+    {
+        $kitchenMinutes = 0;
+        $drops = [];
+        foreach ($jobs as $index => $job) {
+            $cooked = !empty($job['cooked']);
+            if (!$cooked) {
+                $kitchenMinutes += $preparation;
+            }
+            if (!$job['delivery']) {
+                continue;
+            }
+            $drops[] = [
+                'zone' => $job['zone'] ?: ('order-' . $index),
+                'drive' => (int) $job['drive'],
+                'ready' => $cooked ? 0 : $kitchenMinutes,
+                'quote' => false,
+            ];
+        }
+
+        $kitchenMinutes += $preparation;
+        if ($delivery) {
+            $drops[] = [
+                'zone' => $zone ?: 'quote',
+                'drive' => $drive,
+                'ready' => $kitchenMinutes,
+                'quote' => true,
+            ];
+        }
+
+        $batches = [];
+        foreach ($drops as $index => $drop) {
+            $key = $drop['zone'];
+            if (!isset($batches[$key])) {
+                $batches[$key] = [
+                    'drive' => $drop['drive'],
+                    'ready' => $drop['ready'],
+                    'drops' => [],
+                ];
+            }
+            $batches[$key]['drive'] = max($batches[$key]['drive'], $drop['drive']);
+            $batches[$key]['ready'] = max($batches[$key]['ready'], $drop['ready']);
+            $batches[$key]['drops'][] = $drop;
+            $batches[$key]['order'] = $batches[$key]['order'] ?? $index;
+        }
+
+        $batchList = array_values($batches);
+        usort($batchList, function (array $left, array $right) {
+            if ($left['ready'] === $right['ready']) {
+                return $left['order'] <=> $right['order'];
+            }
+            return $left['ready'] <=> $right['ready'];
+        });
+
+        $noDriver = $driverFreeAt === [];
+        $drivers = $noDriver ? [] : array_map('intval', $driverFreeAt);
+        $customerEta = $kitchenMinutes;
+        $driverWait = 0;
+        $sharedOrders = 0;
+        foreach ($batchList as $batch) {
+            if ($noDriver) {
+                $driverFree = 0;
+                $depart = $batch['ready'];
+            } else {
+                $driverIndex = 0;
+                foreach ($drivers as $index => $freeAt) {
+                    if ($freeAt < $drivers[$driverIndex]) {
+                        $driverIndex = $index;
+                    }
+                }
+                $driverFree = $drivers[$driverIndex];
+                $depart = max($driverFree, $batch['ready']);
+                $drivers[$driverIndex] = $depart + ($batch['drive'] * 2) + ($handover * count($batch['drops']));
+            }
+            $count = count($batch['drops']);
+            foreach ($batch['drops'] as $position => $drop) {
+                if (!$drop['quote']) {
+                    continue;
+                }
+                $sharedOrders = $count - 1;
+                $driverWait = max(0, $driverFree - $kitchenMinutes);
+                $customerEta = $depart + $batch['drive'] + ($handover * ($position + 1));
+            }
+        }
+
+        return [
+            'delivery_ahead' => count(array_filter($jobs, function (array $job) {
+                return $job['delivery'];
+            })),
+            'kitchen_minutes' => $kitchenMinutes,
+            'driver_wait_minutes' => $delivery ? $driverWait : 0,
+            'shared_orders' => $delivery ? $sharedOrders : 0,
+            'customer_eta_minutes' => $delivery ? $customerEta : $kitchenMinutes,
         ];
     }
 

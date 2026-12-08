@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\CentralLogics\Helpers;
 use App\Http\Controllers\Controller;
-use App\Models\BusinessSetting;
 use App\Models\CallCenterZone;
 use App\Models\Order;
 use App\Models\OrderRequest;
@@ -129,7 +128,7 @@ class CallCenterOrderController extends Controller
 
         $data = $this->validateRequest($request);
         $zone = $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']);
-        $quote = CallCenter::quote((int) $zone->delivery_minutes);
+        $quote = CallCenter::quote((int) $zone->delivery_minutes, (int) $data['restaurant_id'], $data['delivery_type'], (int) $zone->id);
         $customerId = $this->rememberCustomer($data['customer_name'], $data['customer_phone'], $data['address']);
 
         DB::transaction(function () use ($data, $zone, $quote, $lines, $customerId) {
@@ -180,6 +179,7 @@ class CallCenterOrderController extends Controller
         session()->forget('cart');
         session()->forget('address');
         session()->forget('editing_order_id');
+        CallCenter::notifyBranch((int) $data['restaurant_id']);
         Toastr::success('Request saved. Tell the customer ' . $quote['customer_eta_minutes'] . ' minutes.');
 
         return redirect()->route('vendor.pos.index.new')->with('call_center_saved', true);
@@ -189,10 +189,12 @@ class CallCenterOrderController extends Controller
     {
         $this->assertAgent();
         $orderRequest = $this->openRequest($id);
+        $branchId = (int) $orderRequest->restaurant_id;
         $orderRequest->update([
             'status' => 'cancelled',
             'reject_reason' => null,
         ]);
+        CallCenter::notifyBranch($branchId);
 
         Toastr::success('Request cancelled.');
         return back();
@@ -208,7 +210,8 @@ class CallCenterOrderController extends Controller
             'delivery_fee' => 'required|numeric|min:0|max:999',
         ]);
         $zone = $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']);
-        $quote = CallCenter::quote((int) $zone->delivery_minutes);
+        $previousBranch = (int) $orderRequest->restaurant_id;
+        $quote = CallCenter::quote((int) $zone->delivery_minutes, (int) $data['restaurant_id'], $orderRequest->delivery_type, (int) $zone->id);
 
         $orderRequest->update([
             'restaurant_id' => $data['restaurant_id'],
@@ -225,6 +228,11 @@ class CallCenterOrderController extends Controller
             'rejected_at' => null,
             'accepted_at' => null,
         ]);
+
+        CallCenter::notifyBranch($previousBranch);
+        if ((int) $data['restaurant_id'] !== $previousBranch) {
+            CallCenter::notifyBranch((int) $data['restaurant_id']);
+        }
 
         Toastr::success('Request moved. Tell the customer ' . $quote['customer_eta_minutes'] . ' minutes.');
         return back();
@@ -321,16 +329,7 @@ class CallCenterOrderController extends Controller
             'longitude' => 'nullable|numeric',
         ];
 
-        $mapKey = optional(BusinessSetting::where('key', 'map_api_key')->first())->value;
-        if ($mapKey) {
-            $rules['latitude'] = 'required|numeric';
-            $rules['longitude'] = 'required|numeric';
-        }
-
-        $data = $request->validate($rules, [
-            'latitude.required' => 'Pin the customer on the map.',
-            'longitude.required' => 'Pin the customer on the map.',
-        ]);
+        $data = $request->validate($rules);
         $data['customer_name'] = trim($data['customer_name']);
         $data['customer_phone'] = trim($data['customer_phone']);
         $data['address'] = trim($data['address']);

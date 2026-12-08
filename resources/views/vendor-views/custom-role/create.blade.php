@@ -270,6 +270,14 @@
                                                 for="call_center_settings">Call Center Settings</label>
                                         </div>
                                     </div>
+                                    <div class="check-item">
+                                        <div class="form-group form-check form--check">
+                                            <input type="checkbox" name="modules[]" value="driver"
+                                                class="form-check-input system-checkbox" id="driver">
+                                            <label class="form-check-label input-label qcont"
+                                                for="driver">Driver</label>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="btn--container mt-4 justify-content-end">
                                     <button type="reset"

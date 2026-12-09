@@ -404,10 +404,9 @@
                                                             <label class="input-group addon-quantity-input mx-1 shadow bg-white rounded border-0 variation-addon-quantity"
                                                                 style="visibility:{{ in_array($addOnId, $selectedOptionAddonIds, true) ? 'visible' : 'hidden' }}"
                                                                 for="variation_addon{{ $key }}_{{ $optionId }}_{{ $addOnId }}">
-                                                                <button class="btn btn-sm h-100 text-dark px-0 decrease-button variation-decrease-btn px-2" type="button"><i class="tio-remove font-weight-bold"></i></button>
-                                                                <input type="number" name="variation_addon_quantity[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]"
-                                                                    class="form-control text-center border-0 h-100 variation-addon-input" value="{{ $savedAddon['quantity'] ?? 1 }}" min="1" readonly {{ $optionInputState }}>
-                                                                <button class="btn btn-sm h-100 text-dark px-0 increase-button variation-increase-btn px-2" type="button"><i class="tio-add font-weight-bold"></i></button>
+                                                                <input type="hidden" name="variation_addon_quantity[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]"
+                                                                    class="variation-addon-input" value="{{ $cart_item['quantity'] }}" {{ $optionInputState }}>
+                                                                <span class="variation-addon-quantity-badge" aria-label="Addon quantity">{{ $cart_item['quantity'] }}</span>
                                                             </label>
                                                                         </div>
                                                                     @endforeach
@@ -473,12 +472,14 @@
 
     // Initialize variation addon controls for cart item view
     function initializeVariationAddonControls() {
+        syncVariationAddonQuantities();
         // Handle variation addon checkbox changes
         $(document).off('change.variationAddonCart', 'input[name^="variation_addon_id"]');
         $(document).off('change.variationAddonCart', '#add-to-cart-form .input-element');
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_id"]', function() {
             var checkbox = $(this);
             var quantityContainer = checkbox.siblings('label').next('.variation-addon-quantity');
+            syncVariationAddonQuantities();
 
             if (checkbox.is(':checked')) {
                 quantityContainer.css('visibility', 'visible');
@@ -517,43 +518,37 @@
                 if (!selected) {
                     group.find('.variation-addon-checkbox').prop('checked', false);
                     group.find('.variation-addon-quantity').css('visibility', 'hidden');
-                    group.find('.variation-addon-input').val(1);
                 }
             });
+
+            syncVariationAddonQuantities();
 
             $('.option-addons-main-container[data-variation-key="' + variationKey + '"]')
                 .toggleClass('d-none', !Object.keys(selectedOptionKeys).length);
         });
 
-        // Handle variation addon quantity controls
-        $(document).off('click.variationAddonCart');
-        $(document).on('click.variationAddonCart', '.variation-decrease-btn', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var input = $(this).siblings('input[type="number"]');
-            var currentValue = parseInt(input.val()) || 1;
-            if (currentValue > 1) {
-                input.val(currentValue - 1);
-                // getVariantPrice();
-                calculateTotal();
-            }
-        });
-
-        $(document).on('click.variationAddonCart', '.variation-increase-btn', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var input = $(this).siblings('input[type="number"]');
-            var currentValue = parseInt(input.val()) || 1;
-            input.val(currentValue + 1);
-            // getVariantPrice();
-            calculateTotal();
-        });
-
         // Handle variation addon quantity input changes
         $(document).off('change.variationAddonCart', 'input[name^="variation_addon_quantity"]');
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_quantity"]', function() {
+            syncVariationAddonQuantities();
             // getVariantPrice();
             calculateTotal();
+        });
+
+        $(document).on('input.variationAddonCart change.variationAddonCart', '#add_new_product_quantity', function() {
+            syncVariationAddonQuantities();
+        });
+
+        $(document).on('click.variationAddonCart', '.btn-number[data-field="quantity"]', function() {
+            setTimeout(syncVariationAddonQuantities, 0);
+        });
+    }
+
+    function syncVariationAddonQuantities() {
+        var quantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+        $('input[name^="variation_addon_quantity"]').each(function() {
+            $(this).val(quantity);
+            $(this).siblings('.variation-addon-quantity-badge').text(quantity);
         });
     }
 
@@ -907,6 +902,18 @@
 
     .variation-addon-quantity {
         transition: visibility 0.3s ease;
+    }
+
+    .variation-addon-quantity-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #f8f9fa;
+        color: #343a40;
+        font-weight: 600;
     }
 
     .variation-addon-input {

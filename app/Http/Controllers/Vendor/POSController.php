@@ -1932,19 +1932,13 @@ class POSController extends Controller
                         continue;
                     }
 
-                    $quantityPath = $isOptionGrouped
-                        ? "variation_addon_quantity.{$variationKey}.{$optionId}.{$addonId}"
-                        : "variation_addon_quantity.{$variationKey}.{$addonId}";
-                    $modePath = $isOptionGrouped
-                        ? "variation_addon_mode.{$variationKey}.{$optionId}.{$addonId}"
-                        : "variation_addon_mode.{$variationKey}.{$addonId}";
-
                     $variation['addons'][] = [
                         'id' => $addonId,
                         'name' => '',
                         'price' => 0,
-                        'quantity' => $request->input($quantityPath, $request->quantity),
-                        'quantity_mode' => $request->input($modePath),
+                        // Variation add-on quantity always follows the food quantity.
+                        'quantity' => (int) $request->quantity,
+                        'quantity_mode' => 'food',
                         'option_id' => $optionId,
                         'option_name' => data_get($option, 'label'),
                     ];

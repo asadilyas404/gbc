@@ -89,11 +89,10 @@ class PosCartService
             if (!$addon) {
                 throw ValidationException::withMessages(['addon' => 'A selected add-on is no longer available. Remove it and select it again.']);
             }
-            $selectedQuantity = $this->addonQuantity($selectedQuantity);
-            $mode = $this->addonMode($mode, $selectedQuantity, $quantity);
+            // Add-on quantity is always one-for-one with the food quantity.
             return ['id' => $addon->id, 'name' => $addon->name,
                 'price' => $this->nonnegative($addon->price, 'addon_price'),
-                'quantity' => $mode === 'food' ? $quantity : $selectedQuantity, 'quantity_mode' => $mode];
+                'quantity' => $quantity, 'quantity_mode' => 'food'];
         };
         $selectedQuantities = $item['add_on_qtys'] ?? [];
         $modes = $item['add_on_quantity_modes'] ?? [];

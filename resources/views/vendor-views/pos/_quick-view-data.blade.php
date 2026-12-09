@@ -368,9 +368,8 @@
                                                                                 <label class="input-group addon-quantity-input mx-1 shadow bg-white rounded border-0 variation-addon-quantity"
                                                                                     style="visibility:{{ in_array($addOnId, $selectedOptionAddonIds, true) ? 'visible' : 'hidden' }}"
                                                                                     for="variation_addon{{ $key }}_{{ $optionId }}_{{ $addOnId }}">
-                                                                                    <button class="btn btn-sm h-100 text-dark px-0 decrease-button variation-decrease-btn px-2" type="button"><i class="tio-remove font-weight-bold"></i></button>
-                                                                                    <input type="number" name="variation_addon_quantity[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]" class="form-control text-center border-0 h-100 variation-addon-input" value="{{ $savedAddon['quantity'] ?? 1 }}" min="1" readonly {{ $optionInputState }}>
-                                                                                    <button class="btn btn-sm h-100 text-dark px-0 increase-button variation-increase-btn px-2" type="button"><i class="tio-add font-weight-bold"></i></button>
+                                                                                    <input type="hidden" name="variation_addon_quantity[{{ $key }}][{{ $optionId }}][{{ $add_on->id }}]" class="variation-addon-input" value="1" {{ $optionInputState }}>
+                                                                                    <span class="variation-addon-quantity-badge" aria-label="Addon quantity">1</span>
                                                                                 </label>
                                                                             </div>
                                                                         @endforeach
@@ -435,43 +434,30 @@
     // Initialize variation-specific addon quantity controls
     function initializeVariationAddonControls() {
         // Remove any existing event handlers first
-        $(document).off('click.variationAddon');
         $(document).off('change.variationAddon');
 
-        // Handle decrease buttons for variation addons
-        $(document).on('click.variationAddon', '.variation-decrease-btn', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var input = $(this).siblings('input[type="number"]');
-            var currentValue = parseInt(input.val()) || 1;
-            if (currentValue > 1) {
-                input.val(currentValue - 1);
-                // getVariantPrice();
-                calculateTotal();
-            }
-        });
-
-        // Handle increase buttons for variation addons
-        $(document).on('click.variationAddon', '.variation-increase-btn', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var input = $(this).siblings('input[type="number"]');
-            var currentValue = parseInt(input.val()) || 1;
-            input.val(currentValue + 1);
-            // getVariantPrice();
-            calculateTotal();
-        });
+        syncVariationAddonQuantities();
 
         // Handle variation addon checkbox changes
         $(document).on('change.variationAddon', 'input[name^="variation_addon_id"]', function() {
+            syncVariationAddonQuantities();
             // getVariantPrice();
             calculateTotal();
         });
 
         // Handle variation addon quantity input changes
         $(document).on('change.variationAddon', 'input[name^="variation_addon_quantity"]', function() {
+            syncVariationAddonQuantities();
             // getVariantPrice();
             calculateTotal();
+        });
+
+        $(document).on('input.variationAddon change.variationAddon', '#add_new_product_quantity', function() {
+            syncVariationAddonQuantities();
+        });
+
+        $(document).on('click.variationAddon', '.btn-number[data-field="quantity"]', function() {
+            setTimeout(syncVariationAddonQuantities, 0);
         });
 
         $(document).on('change.variationAddon', '#add-to-cart-form .input-element', function() {
@@ -503,9 +489,10 @@
                 if (!selected) {
                     group.find('.variation-addon-checkbox').prop('checked', false);
                     group.find('.variation-addon-quantity').css('visibility', 'hidden');
-                    group.find('.variation-addon-input').val(1);
                 }
             });
+
+            syncVariationAddonQuantities();
 
             $('.option-addons-main-container[data-variation-key="' + variationKey + '"]')
                 .toggleClass('d-none', !Object.keys(selectedOptionKeys).length);
@@ -523,10 +510,19 @@
         // Small delay to ensure DOM is ready
         setTimeout(function() {
             initializeVariationAddonControls();
+            syncVariationAddonQuantities();
             // getVariantPrice(); // Calculate price when modal is shown
             calculateTotal();
         }, 100);
     });
+
+    function syncVariationAddonQuantities() {
+        var quantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+        $('input[name^="variation_addon_quantity"]').each(function() {
+            $(this).val(quantity);
+            $(this).siblings('.variation-addon-quantity-badge').text(quantity);
+        });
+    }
 
     function applyPOSDiscount(){
         const selectedOption = $('#pos_discount_type option:selected');
@@ -765,6 +761,18 @@
 
     .variation-addon-quantity {
         transition: visibility 0.3s ease;
+    }
+
+    .variation-addon-quantity-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #f8f9fa;
+        color: #343a40;
+        font-weight: 600;
     }
 
     .variation-decrease-btn,

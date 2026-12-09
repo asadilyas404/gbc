@@ -7,11 +7,42 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    private function dropPrimaryConstraint(string $table): void
+    {
+        if (DB::getDriverName() !== 'oracle') {
+            Schema::table($table, function (Blueprint $blueprint) {
+                $blueprint->dropPrimary();
+            });
+            return;
+        }
+
+        $constraint = DB::selectOne(
+            "SELECT constraint_name
+             FROM user_constraints
+             WHERE table_name = ?
+               AND constraint_type = 'P'",
+            [strtoupper($table)]
+        );
+
+        $constraintName = null;
+        if ($constraint) {
+            $constraintName = $constraint->constraint_name
+                ?? $constraint->CONSTRAINT_NAME
+                ?? null;
+        }
+
+        if ($constraintName !== null) {
+            $safeConstraintName = str_replace('"', '""', $constraintName);
+            DB::statement(
+                'alter table ' . $table . ' drop constraint "' . $safeConstraintName . '"'
+            );
+        }
+    }
+
     public function up(): void
     {
         if (!Schema::hasTable('food_option_addons')
-            || !Schema::hasColumn('food_option_addons', 'variation_option_id')
-            || Schema::hasColumn('food_option_addons', 'option_list_id')) {
+            || !Schema::hasColumn('food_option_addons', 'variation_option_id')) {
             return;
         }
 
@@ -36,9 +67,11 @@ return new class extends Migration
             );
         }
 
-        Schema::table('food_option_addons', function (Blueprint $table) {
-            $table->unsignedBigInteger('option_list_id')->nullable();
-        });
+        if (!Schema::hasColumn('food_option_addons', 'option_list_id')) {
+            Schema::table('food_option_addons', function (Blueprint $table) {
+                $table->unsignedBigInteger('option_list_id')->nullable();
+            });
+        }
 
         foreach ($rows as $row) {
             DB::table('food_option_addons')
@@ -70,9 +103,7 @@ return new class extends Migration
             }
         }
 
-        Schema::table('food_option_addons', function (Blueprint $table) {
-            $table->dropPrimary();
-        });
+        $this->dropPrimaryConstraint('food_option_addons');
         Schema::table('food_option_addons', function (Blueprint $table) {
             $table->dropColumn('variation_option_id');
         });
@@ -121,9 +152,7 @@ return new class extends Migration
                 ->update(['variation_option_id' => $variationOptions[$row->option_list_id]->first()->id]);
         }
 
-        Schema::table('food_option_addons', function (Blueprint $table) {
-            $table->dropPrimary();
-        });
+        $this->dropPrimaryConstraint('food_option_addons');
         Schema::table('food_option_addons', function (Blueprint $table) {
             $table->dropColumn('option_list_id');
         });

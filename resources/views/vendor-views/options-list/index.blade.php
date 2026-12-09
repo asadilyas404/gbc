@@ -72,7 +72,7 @@
                             value="{{ old('price') }}">
                     </div>
 
-                    <div class="form-group col-md-6">
+                    <div class="form-group col-md-12">
                         <label class="form-label">Option Add-ons</label>
                         <select name="addon_ids[]" class="form-control js-select2-custom" multiple>
                             @foreach ($addons as $addon)

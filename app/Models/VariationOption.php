@@ -36,9 +36,11 @@ class VariationOption extends Model
     {
         return $this->belongsToMany(
             AddOn::class,
-            'variation_option_addons',
-            'variation_option_id',
-            'addon_id'
+            'food_option_addons',
+            'option_list_id',
+            'addon_id',
+            'options_list_id',
+            'id'
         )->withTimestamps();
     }
 }

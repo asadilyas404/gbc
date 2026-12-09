@@ -276,10 +276,11 @@ class POSController extends Controller
         }
 
         $discounts = (new PosDiscountService())->productDiscounts();
+        $quickViewLookups = $this->quickViewLookups($product);
 
         return response()->json([
             'success' => 1,
-            'view' => view('vendor-views.pos._quick-view-data', compact('product', 'partner_id', 'discounts'))->render(),
+            'view' => view('vendor-views.pos._quick-view-data', compact('product', 'partner_id', 'discounts') + $quickViewLookups)->render(),
         ]);
     }
 
@@ -350,10 +351,11 @@ class POSController extends Controller
         }
 
         $discounts = (new PosDiscountService())->productDiscounts();
+        $quickViewLookups = $this->quickViewLookups($product);
 
         return response()->json([
             'success' => 1,
-            'view' => view('vendor-views.pos._quick-view-cart-item', compact('product', 'cart_item', 'item_key', 'editing_order_id','orderPaymentStatus', 'partner_id', 'discounts'))->render(),
+            'view' => view('vendor-views.pos._quick-view-cart-item', compact('product', 'cart_item', 'item_key', 'editing_order_id','orderPaymentStatus', 'partner_id', 'discounts') + $quickViewLookups)->render(),
         ]);
     }
 
@@ -1325,13 +1327,22 @@ class POSController extends Controller
                             $product->increment('sell_count', $c['quantity']);
                         }
 
-                        $variation_data = Helpers::get_varient($product->variations, $c['variations'], $request->partner_id);
+                        // Food.variations and cart variations can still be JSON strings at this
+                        // point, while get_varient() requires arrays.
+                        $product_variations = is_array($product->variations)
+                            ? $product->variations
+                            : (json_decode($product->variations ?? '[]', true) ?: []);
+                        $cart_variations = is_array($c['variations'] ?? null)
+                            ? $c['variations']
+                            : (json_decode($c['variations'] ?? '[]', true) ?: []);
+
+                        $variation_data = Helpers::get_varient($product_variations, $cart_variations, $request->partner_id);
                         $processed_variations = $variation_data['variations'];
                         $total_addon_price_for_item = $c['addon_price'];
 
                         $complete_variations = [];
-                        if (isset($c['variations']) && is_array($c['variations'])) {
-                            foreach ($c['variations'] as $key => $cartVariation) {
+                        if (is_array($cart_variations)) {
+                            foreach ($cart_variations as $key => $cartVariation) {
                                 $completeVariation = isset($processed_variations[$key]) ? $processed_variations[$key] : $cartVariation;
 
                                 if (isset($cartVariation['addons'])) {
@@ -1943,6 +1954,49 @@ class POSController extends Controller
         unset($variation);
 
         return $variations;
+    }
+
+    private function quickViewLookups(Food $product): array
+    {
+        $variations = json_decode($product->variations, true) ?? [];
+        $optionListIds = collect($variations)
+            ->flatMap(function ($variation) {
+                return data_get($variation, 'values', []);
+            })
+            ->pluck('options_list_id')
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $optionLists = $optionListIds->isNotEmpty()
+            ? DB::table('options_list')
+                ->whereIn('id', $optionListIds->all())
+                ->get(['id', 'name', 'status'])
+                ->keyBy('id')
+            : collect();
+
+        $addonIds = collect($variations)
+            ->flatMap(function ($variation) {
+                return data_get($variation, 'values', []);
+            })
+            ->flatMap(function ($option) {
+                return (array) data_get($option, 'addon_ids', []);
+            })
+            ->merge((array) json_decode($product->add_ons, true))
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $availableAddons = $addonIds->isNotEmpty()
+            ? AddOn::active()->whereIn('id', $addonIds->all())->orderBy('name')->get()->keyBy('id')
+            : collect();
+
+        return [
+            'optionLists' => $optionLists,
+            'availableAddons' => $availableAddons,
+        ];
     }
 
     private function isLiveServerReachable()

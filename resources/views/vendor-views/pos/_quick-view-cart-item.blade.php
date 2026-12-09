@@ -239,7 +239,7 @@
                                         <?php
                                             $showOption = true;
                                             if (isset($option->options_list_id) && $option->options_list_id) {
-                                                $optionsList = OptionsList::find($option->options_list_id);
+                                                $optionsList = $optionLists->get((int) $option->options_list_id);
                                                 $showOption = $optionsList && $optionsList->status == 1;
                                             }
                                         ?>
@@ -262,7 +262,7 @@
                                                     class="d-flex align-items-center text-left btn btn-sm check-label text-break {{ data_get($option, 'stock_type') && data_get($option, 'stock_type') !== 'unlimited' && data_get($option, 'current_stock') <= 0 ? 'stock_out text-muted' : 'text-dark' }}"
                                                     for="choice-option-{{ $key }}-{{ $k }}">
                                                     @if (isset($option->options_list_id) && $option->options_list_id)
-                                                        {{ Str::limit(OptionsList::find($option->options_list_id)->name ?? $option->label, 30, '...') }}
+                                                        {{ Str::limit(optional($optionLists->get((int) $option->options_list_id))->name ?? $option->label, 30, '...') }}
                                                     @else
                                                         {{ Str::limit($option->label, 30, '...') }}
                                                     @endif
@@ -309,17 +309,26 @@
                                             : (array) $add_ons;
                                         return (int) data_get($option, 'option_id', 0) > 0 && count($optionAddonIds) > 0;
                                     });
+                                    $hasSelectedOption = collect($choice->values)->contains(function ($option) use ($values, $key) {
+                                        return in_array($option->label, $values[$key] ?? [], true);
+                                    });
+                                    $choiceOptionIds = collect($choice->values)->pluck('option_id')->map(fn ($id) => (int) $id)->all();
+                                    $hasSelectedAddon = collect($selected_variation_addons ?? [])->contains(function ($addon) use ($choiceOptionIds) {
+                                        return in_array((int) data_get($addon, 'option_id', 0), $choiceOptionIds, true);
+                                    });
+                                    $mainAccordionExpanded = $hasSelectedAddon;
                                     $mainAccordionId = 'cart-option-addons-' . $key;
                                     $mainCollapseId = $mainAccordionId . '-collapse';
                                 @endphp
                                 @if ($hasOptionAddonGroups && (!isset($choice->link_addons) || $choice->link_addons == 'on'))
-                                <div class="col-12 px-0">
+                                <div class="w-100 px-0 option-addons-main-container {{ $hasSelectedOption ? '' : 'd-none' }}"
+                                    data-variation-key="{{ $key }}">
                                     <div class="accordion option-addons-main-accordion" id="{{ $mainAccordionId }}">
                                         <div class="card border-0">
                                             <div class="card-header p-0" id="{{ $mainAccordionId }}-heading">
                                                 <div class="check-label mx-2 cursor-pointer rounded-sm">
-                                                    <div class="h3 p-2 d-flex justify-content-between align-items-center"
-                                                        data-toggle="collapse" data-target="#{{ $mainCollapseId }}" aria-expanded="true"
+                                                    <div class="h3 p-2 d-flex justify-content-between align-items-center w-100"
+                                                        data-toggle="collapse" data-target="#{{ $mainCollapseId }}" aria-expanded="{{ $mainAccordionExpanded ? 'true' : 'false' }}"
                                                         aria-controls="{{ $mainCollapseId }}">
                                                         <div>
                                                             <span class="badge badge-info mr-2">{{ translate('messages.addon') }}</span>
@@ -329,7 +338,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div id="{{ $mainCollapseId }}" class="collapse show" aria-labelledby="{{ $mainAccordionId }}-heading">
+                                            <div id="{{ $mainCollapseId }}" class="collapse {{ $mainAccordionExpanded ? 'show' : '' }}" aria-labelledby="{{ $mainAccordionId }}-heading">
                                                 <div class="card-body p-0">
                                     @foreach ($choice->values as $optionKey => $option)
                                         @php
@@ -345,7 +354,7 @@
                                             $selectedOptionAddonIds = $selectedOptionAddons->pluck('id')->map(fn ($id) => (int) $id)->all();
                                             $optionSelected = in_array($option->label, $values[$key] ?? [], true);
                                             $optionHeading = isset($option->options_list_id) && $option->options_list_id
-                                                ? (OptionsList::find($option->options_list_id)->name ?? $option->label)
+                                                ? (optional($optionLists->get((int) $option->options_list_id))->name ?? $option->label)
                                                 : $option->label;
                                             $innerAccordionId = 'cart-option-addon-inner-' . $key . '-' . $optionKey;
                                             $innerCollapseId = $innerAccordionId . '-collapse';
@@ -371,7 +380,9 @@
                                                                 aria-labelledby="{{ $innerAccordionId }}-heading" data-parent="#{{ $innerAccordionId }}">
                                                                 <div class="card-body p-0">
                                                                     <div class="d-flex justify-content-left flex-wrap variation-addon-container mx-2">
-                                                                    @foreach (AddOn::whereIn('id', $optionAddonIds)->active()->orderBy('name', 'asc')->get() as $add_on)
+                                                                    @foreach ($availableAddons->filter(function ($addon) use ($optionAddonIds) {
+                                                                        return in_array((int) $addon->id, $optionAddonIds, true);
+                                                                    }) as $add_on)
                                                                         @php
                                                                             $addOnId = (int) $add_on->id;
                                                                             $savedAddon = $selectedOptionAddons->first(function ($addon) use ($addOnId) {
@@ -509,6 +520,9 @@
                     group.find('.variation-addon-input').val(1);
                 }
             });
+
+            $('.option-addons-main-container[data-variation-key="' + variationKey + '"]')
+                .toggleClass('d-none', !Object.keys(selectedOptionKeys).length);
         });
 
         // Handle variation addon quantity controls

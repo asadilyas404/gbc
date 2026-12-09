@@ -1656,8 +1656,8 @@ class FoodController extends Controller
         DB::table('food_option_addons')->insert($chunk);
         }
 
-        // POS reads the reusable option-list mapping when rendering addons.
-        // Only add missing rows so later manual deselection is preserved.
+        // Keep the legacy option-list mapping synchronized for compatibility.
+        // POS authorization is based on food_option_addons.
         $existingKeys = DB::table('options_list_addons')
             ->whereIn('options_list_id', $optionListIds)
             ->whereIn('addon_id', $addonIds)

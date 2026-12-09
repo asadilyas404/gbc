@@ -98,6 +98,7 @@ class OptionsListController extends Controller
         }
 
         DB::table('options_list_addons')->where('options_list_id', $request->id)->delete();
+        DB::table('food_option_addons')->where('option_list_id', $request->id)->delete();
         $option->delete();
         Toastr::success(translate('messages.option_deleted_successfully'));
         return back();

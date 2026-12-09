@@ -195,7 +195,8 @@ class FoodSyncController extends Controller
             }
 
             $optionsListAddons = DB::connection('oracle')
-                ->table('options_list_addons')
+                ->table('food_option_addons')
+                ->select(['option_list_id as options_list_id', 'addon_id', 'created_at', 'updated_at'])
                 ->get()
                 ->map(function ($row) {
                     return (array) $row;

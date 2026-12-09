@@ -421,10 +421,10 @@ class WaiterController extends Controller
                     (int) data_get($option, 'id') => data_get($option, 'name'),
                 ];
             });
-            $allowedByList = DB::table('options_list_addons')
-                ->whereIn('options_list_id', $optionListByOption->only($selectedOptionIds->all())->values()->all())
-                ->get(['options_list_id', 'addon_id'])
-                ->groupBy('options_list_id')
+            $allowedByList = DB::table('food_option_addons')
+                ->whereIn('option_list_id', $optionListByOption->only($selectedOptionIds->all())->values()->all())
+                ->get(['option_list_id', 'addon_id'])
+                ->groupBy('option_list_id')
                 ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->all());
             $allowedByOption = $selectedOptionIds->mapWithKeys(function ($optionId) use ($optionListByOption, $allowedByList) {
                 $optionListId = $optionListByOption->get($optionId);

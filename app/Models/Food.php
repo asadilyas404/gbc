@@ -321,14 +321,15 @@ class Food extends Model
                 $result = [];
                 $addonIdsByOption = null;
                 try {
-                    $addonIdsByOption = DB::table('options_list_addons')
-                        ->whereIn('options_list_id', $newVariationOptions->pluck('options_list_id')->filter()->all())
-                        ->get(['options_list_id', 'addon_id'])
-                        ->groupBy('options_list_id')
+                    $addonIdsByOption = DB::table('food_option_addons')
+                        ->whereIn('option_list_id', $newVariationOptions->pluck('options_list_id')->filter()->all())
+                        ->get(['option_list_id', 'addon_id'])
+                        ->groupBy('option_list_id')
                         ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->values()->all())
                         ->all();
                 } catch (\Throwable $exception) {
                     // Keep catalogue reads compatible until the new pivot is migrated.
+                    $addonIdsByOption = [];
                 }
 
                 foreach ($newVariations as $variation) {
@@ -358,9 +359,8 @@ class Food extends Model
                                 "options_list_id" => $option['options_list_id'],
                                 "current_stock" => (int)   ($current_stock == 'unlimited' ? 0 : ($current_stock > 0 ? $current_stock : 0)),
                             ];
-                            if ($addonIdsByOption !== null) {
-                                $variationArray['values'][array_key_last($variationArray['values'])]['addon_ids'] = $addonIdsByOption[$option['options_list_id']] ?? [];
-                            }
+                            $variationArray['values'][array_key_last($variationArray['values'])]['addon_ids'] =
+                                $addonIdsByOption[$option['options_list_id']] ?? [];
                         }
                     }
                     $result[] = $variationArray;
@@ -384,21 +384,21 @@ class Food extends Model
 
                     if ($optionListIds->isNotEmpty()) {
                         try {
-                            $addonIdsByOption = DB::table('options_list_addons')
-                                ->whereIn('options_list_id', $optionListIds->all())
-                                ->get(['options_list_id', 'addon_id'])
-                                ->groupBy('options_list_id')
+                            $addonIdsByOption = DB::table('food_option_addons')
+                                ->whereIn('option_list_id', $optionListIds->all())
+                                ->get(['option_list_id', 'addon_id'])
+                                ->groupBy('option_list_id')
                                 ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->values()->all())
                                 ->all();
                         } catch (\Throwable $exception) {
-                            return $value;
+                            $addonIdsByOption = [];
                         }
 
                         foreach ($variations as &$variation) {
                             foreach ($variation['values'] ?? [] as &$option) {
-                                if (isset($option['options_list_id'])) {
-                                    $option['addon_ids'] = $addonIdsByOption[(int) $option['options_list_id']] ?? [];
-                                }
+                                $option['addon_ids'] = isset($option['options_list_id'])
+                                    ? ($addonIdsByOption[(int) $option['options_list_id']] ?? [])
+                                    : [];
                             }
                             unset($option);
                         }

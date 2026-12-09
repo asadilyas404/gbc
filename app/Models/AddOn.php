@@ -130,9 +130,9 @@ class AddOn extends Model
     {
         return $this->belongsToMany(
             OptionsList::class,
-            'options_list_addons',
+            'food_option_addons',
             'addon_id',
-            'options_list_id'
+            'option_list_id'
         )->withTimestamps();
     }
 }

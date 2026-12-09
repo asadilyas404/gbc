@@ -306,7 +306,7 @@
                                     $hasOptionAddonGroups = collect($choice->values)->contains(function ($option) use ($add_ons) {
                                         $optionAddonIds = data_get($option, 'addon_ids', null) !== null
                                             ? (array) data_get($option, 'addon_ids', [])
-                                            : (array) $add_ons;
+                                        : [];
                                         return (int) data_get($option, 'option_id', 0) > 0 && count($optionAddonIds) > 0;
                                     });
                                     $hasSelectedOption = collect($choice->values)->contains(function ($option) use ($values, $key) {
@@ -346,7 +346,7 @@
                                             $hasOptionAddonConfig = data_get($option, 'addon_ids', null) !== null;
                                             $optionAddonIds = $hasOptionAddonConfig
                                                 ? array_map('intval', (array) data_get($option, 'addon_ids', []))
-                                                : (array) $add_ons;
+                                                : [];
                                             $selectedOptionAddons = collect($selected_variation_addons ?? [])
                                                 ->filter(function ($addon) use ($optionId) {
                                                     return (int) data_get($addon, 'option_id', 0) === $optionId;

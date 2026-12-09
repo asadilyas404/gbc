@@ -177,7 +177,12 @@ class SyncFoodJob implements ShouldQueue
 
             foreach ($data['options_list_addons'] ?? [] as $optionListAddon) {
                 if (isset($optionListAddon['options_list_id'], $optionListAddon['addon_id'])) {
-                    $optionsListAddonsRows[] = $optionListAddon;
+                    $optionsListAddonsRows[] = [
+                        'option_list_id' => $optionListAddon['options_list_id'],
+                        'addon_id' => $optionListAddon['addon_id'],
+                        'created_at' => $optionListAddon['created_at'] ?? now(),
+                        'updated_at' => $optionListAddon['updated_at'] ?? now(),
+                    ];
                 }
             }
 
@@ -214,17 +219,17 @@ class SyncFoodJob implements ShouldQueue
                 $this->upsertChunked($oracle, 'add_ons', $addonsRows, 'id');
                 $this->upsertChunked($oracle, 'categories', $categoriesRows, 'id');
                 $this->upsertChunked($oracle, 'options_list', $optionsRows, 'id');
-                // The API sends the reusable option/add-on mapping as a full
-                // snapshot, so replace the mapping table to also remove
-                // option lists whose last add-on was unlinked.
+                // The API sends the food option/add-on mapping as a full
+                // snapshot, so replace the table to remove links that were
+                // unlinked at the source.
                 if (array_key_exists('options_list_addons', $data)) {
-                    $oracle->table('options_list_addons')->delete();
+                    $oracle->table('food_option_addons')->delete();
                 }
 
                 // Insert children (faster than updateOrInsert after delete)
                 $this->insertChunked($oracle, 'variations', $variationsRows);
                 $this->insertChunked($oracle, 'variation_options', $variationOptionsRows);
-                $this->insertChunked($oracle, 'options_list_addons', $optionsListAddonsRows);
+                $this->insertChunked($oracle, 'food_option_addons', $optionsListAddonsRows);
                 $this->insertChunked($oracle, 'partner_variation_option', $partnerVariationOptionsRows);
 
                 // Translations:

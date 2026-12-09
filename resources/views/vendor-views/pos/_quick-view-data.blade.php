@@ -286,8 +286,8 @@
                                         data-variation-key="{{ $key }}">
                                         <div class="accordion option-addons-main-accordion" id="{{ $mainAccordionId }}">
                                             <div class="card border-0">
-                                                <div class="card-header p-0" id="{{ $mainAccordionId }}-heading">
-                                                    <div class="check-label mx-2 cursor-pointer rounded-sm">
+                                                <div class="card-header p-0 w-100" id="{{ $mainAccordionId }}-heading">
+                                                    <div class="check-label cursor-pointer rounded-sm">
                                                         <div class="h3 p-2 d-flex justify-content-between align-items-center w-100"
                                                             data-toggle="collapse" data-target="#{{ $mainCollapseId }}" aria-expanded="{{ $mainAccordionExpanded ? 'true' : 'false' }}"
                                                             aria-controls="{{ $mainCollapseId }}">

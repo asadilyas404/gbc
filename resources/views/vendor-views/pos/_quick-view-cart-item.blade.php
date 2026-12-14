@@ -473,7 +473,10 @@
 <script type="text/javascript">
     "use strict";
     cartQuantityInitialize();
-    var previousFoodQuantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+    var initialFoodQuantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+    if (!parseInt($('#add_new_product_quantity').attr('data-addon-sync-quantity'), 10)) {
+        $('#add_new_product_quantity').attr('data-addon-sync-quantity', initialFoodQuantity);
+    }
     // getVariantPrice();
     calculateTotal(1);
     var finalTotal = 0;
@@ -489,6 +492,8 @@
         // Handle variation addon checkbox changes
         $(document).off('change.variationAddonCart', 'input[name^="variation_addon_id"]');
         $(document).off('change.variationAddonCart', '#add-to-cart-form .input-element');
+        $(document).off('input.variationAddonCart change.variationAddonCart', '#add_new_product_quantity');
+        $(document).off('click.variationAddonCart', '.btn-number[data-field="quantity"]');
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_id"]', function() {
             var checkbox = $(this);
             var quantityContainer = checkbox.siblings('label').next('.variation-addon-quantity');
@@ -573,8 +578,13 @@
     function scaleVariationAddonQuantities() {
         var quantity = getFoodQuantity();
         var addonQuantityEnabled = @json($addonQuantityEnabled);
-        var previousQuantity = Math.max(1, parseInt(previousFoodQuantity, 10) || 1);
+        var quantityInput = $('#add_new_product_quantity');
+        var previousQuantity = Math.max(1, parseInt(quantityInput.attr('data-addon-sync-quantity'), 10) || quantity);
         if (quantity === previousQuantity) return;
+
+        // Mark the transition before updating any fields so duplicate click,
+        // input, or change events cannot multiply the same transition twice.
+        quantityInput.attr('data-addon-sync-quantity', quantity);
 
         if (!addonQuantityEnabled) {
             $('input[name^="variation_addon_quantity"]').each(function() {
@@ -584,7 +594,6 @@
                 $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('food');
                 $(this).siblings('.variation-addon-quantity-badge').text(quantity);
             });
-            previousFoodQuantity = quantity;
             calculateTotal();
             return;
         }
@@ -601,7 +610,6 @@
             container.find('.variation-addon-quantity-badge').text(scaled);
         });
 
-        previousFoodQuantity = quantity;
         calculateTotal();
     }
 
@@ -632,6 +640,7 @@
         });
     }
 
+    $(document).off('click.variationAddonCart', '.addon-quantity-minus, .addon-quantity-plus');
     $(document).on('click.variationAddonCart', '.addon-quantity-minus, .addon-quantity-plus', function() {
         var input = $(this).closest('.variation-addon-quantity').find('.variation-addon-input');
         var current = Math.max(1, parseInt(input.val(), 10) || 1);

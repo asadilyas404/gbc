@@ -443,11 +443,16 @@
 <script type="text/javascript">
     "use strict";
     cartQuantityInitialize();
-    var previousFoodQuantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+    var initialFoodQuantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+    if (!parseInt($('#add_new_product_quantity').attr('data-addon-sync-quantity'), 10)) {
+        $('#add_new_product_quantity').attr('data-addon-sync-quantity', initialFoodQuantity);
+    }
     // Initialize variation-specific addon quantity controls
     function initializeVariationAddonControls() {
         // Remove any existing event handlers first
         $(document).off('change.variationAddon');
+        $(document).off('input.variationAddon change.variationAddon', '#add_new_product_quantity');
+        $(document).off('click.variationAddon', '.btn-number[data-field="quantity"]');
 
         syncVariationAddonQuantities();
 
@@ -546,8 +551,13 @@
     function scaleVariationAddonQuantities() {
         var quantity = getFoodQuantity();
         var addonQuantityEnabled = @json($addonQuantityEnabled);
-        var previousQuantity = Math.max(1, parseInt(previousFoodQuantity, 10) || 1);
+        var quantityInput = $('#add_new_product_quantity');
+        var previousQuantity = Math.max(1, parseInt(quantityInput.attr('data-addon-sync-quantity'), 10) || quantity);
         if (quantity === previousQuantity) return;
+
+        // Mark the transition before updating any fields so duplicate click,
+        // input, or change events cannot multiply the same transition twice.
+        quantityInput.attr('data-addon-sync-quantity', quantity);
 
         if (!addonQuantityEnabled) {
             $('input[name^="variation_addon_quantity"]').each(function() {
@@ -557,7 +567,6 @@
                 $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('food');
                 $(this).siblings('.variation-addon-quantity-badge').text(quantity);
             });
-            previousFoodQuantity = quantity;
             calculateTotal();
             return;
         }
@@ -574,7 +583,6 @@
             container.find('.variation-addon-quantity-badge').text(scaled);
         });
 
-        previousFoodQuantity = quantity;
         calculateTotal();
     }
 
@@ -605,6 +613,7 @@
         });
     }
 
+    $(document).off('click.variationAddon', '.addon-quantity-minus, .addon-quantity-plus');
     $(document).on('click.variationAddon', '.addon-quantity-minus, .addon-quantity-plus', function() {
         var input = $(this).closest('.variation-addon-quantity').find('.variation-addon-input');
         var current = Math.max(1, parseInt(input.val(), 10) || 1);

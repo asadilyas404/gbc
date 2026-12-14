@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\OrderCancelReason;
 use App\Models\OrderDetail;
 use App\Models\PosOrderAdditionalDtl;
+use App\Models\CustomerLocationRequest;
 use App\Models\SaleCustomer;
 use App\Models\User;
 use App\Services\WhatsappService;
@@ -922,6 +923,7 @@ class POSController extends Controller
     {
         session()->forget('cart');
         session()->forget('address');
+        session()->forget('pos_location_request_id');
         session()->forget('editing_order_id');
         // session()->forget('bank_account');
         return response()->json([], 200);
@@ -1113,12 +1115,42 @@ class POSController extends Controller
             Toastr::error(translate('messages.cart_empty_warning'));
             return back();
         }
+        $locationRequestId = $request->input('location_request_id') ?: session('pos_location_request_id');
+        $locationRequest = null;
+        if ($locationRequestId) {
+            $locationRequest = CustomerLocationRequest::where('id', $locationRequestId)
+                ->where('branch_id', (int) (config('constants.branch_id') ?: Helpers::get_restaurant_id()))
+                ->whereIn('status', ['pending', 'received'])
+                ->first();
+
+            if ($locationRequest && $locationRequest->status === 'received' && !$request->session()->has('address')) {
+                $address = [
+                    'contact_person_name' => $request->customer_name,
+                    'contact_person_number' => $request->phone,
+                    'address_type' => 'delivery',
+                    'address' => $locationRequest->received_address,
+                    'floor' => null,
+                    'road' => null,
+                    'house' => null,
+                    'delivery_fee' => 0,
+                    'distance' => 0,
+                    'longitude' => (string) $locationRequest->received_longitude,
+                    'latitude' => (string) $locationRequest->received_latitude,
+                    'location_request_id' => $locationRequest->id,
+                    'location_label' => $locationRequest->received_label,
+                ];
+            }
+        }
+
         if ($request->session()->has('address')) {
             if (!$request->user_id) {
                 Toastr::error(translate('messages.no_customer_selected'));
                 return back();
             }
             $address = $request->session()->get('address');
+        } elseif (isset($address) && !$request->user_id) {
+            Toastr::error(translate('messages.no_customer_selected'));
+            return back();
         }
         $restaurant = Helpers::get_restaurant_data();
         $self_delivery_status = $restaurant->self_delivery_system;
@@ -1497,6 +1529,14 @@ class POSController extends Controller
             // }
             $order->save();
 
+            if ($locationRequest) {
+                if ($locationRequest->order_id && (string) $locationRequest->order_id !== (string) $order->id) {
+                    throw new \RuntimeException('The location request is already linked to another order.');
+                }
+
+                $locationRequest->update(['order_id' => $order->id]);
+            }
+
             if (!$editing_order_id) {
                 KitchenOrderStatusLog::create([
                     "status" => 'pending',
@@ -1608,6 +1648,7 @@ class POSController extends Controller
             session()->forget('cart');
             session()->forget('editing_order_id');
             session()->forget('address');
+            session()->forget('pos_location_request_id');
             session(['last_order' => $order->id]);
 
             if ($restaurant->restaurant_model == 'subscription' && isset($rest_sub)) {

@@ -28,6 +28,137 @@ class WhatsappService
         $this->apiVersion = config('whatsapp.whatsapp_api_version', 'v20.0');
     }
 
+    /**
+     * Send the approved bilingual utility template that starts a location flow.
+     * The request is matched later using Meta's outbound message context ID.
+     */
+    public function sendLocationRequestMessage(string $to, string $locale = 'en'): array
+    {
+        $url = "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages";
+        $language = strtolower(substr($locale, 0, 2)) === 'ar'
+            ? config('whatsapp.location_request_language_ar', 'ar')
+            : config('whatsapp.location_request_language_en', 'en_US');
+
+        if (empty($this->phoneNoId) || empty($this->token)) {
+            throw new \RuntimeException('WhatsApp Cloud API configuration is missing.');
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $this->formatPhoneNumber($to),
+            'type' => 'template',
+            'template' => [
+                'name' => config('whatsapp.location_request_template', 'malek_location_request'),
+                'language' => ['code' => $language],
+            ],
+        ];
+
+        return $this->postMessagePayload($url, $payload, 'location request');
+    }
+
+    public function sendSavedLocationsListMessage(string $to, $locations, string $locale = 'en'): array
+    {
+        $isArabic = strtolower(substr($locale, 0, 2)) === 'ar';
+        $rows = [];
+
+        foreach ($locations as $location) {
+            $rows[] = [
+                'id' => 'saved_location:' . $location->id,
+                'title' => $this->truncateText($location->label ?: ($isArabic ? 'موقع محفوظ' : 'Saved location'), 24),
+                'description' => $this->truncateText($location->address ?: ($isArabic ? 'العنوان المحفوظ' : 'Saved address'), 72),
+            ];
+        }
+
+        $rows[] = [
+            'id' => 'select_on_map',
+            'title' => $isArabic ? 'موقع آخر' : 'Other',
+            'description' => $isArabic ? 'اختيار موقع جديد' : 'Choose a new location',
+        ];
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $this->formatPhoneNumber($to),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'list',
+                'body' => [
+                    'text' => $isArabic ? 'يرجى اختيار موقع التوصيل.' : 'Please select your delivery location.',
+                ],
+                'action' => [
+                    'button' => $isArabic ? 'اختيار الموقع' : 'Choose location',
+                    'sections' => [[
+                        'title' => $isArabic ? 'المواقع المحفوظة' : 'Saved locations',
+                        'rows' => array_slice($rows, 0, 10),
+                    ]],
+                ],
+            ],
+        ];
+
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            $payload,
+            'saved locations list'
+        );
+    }
+
+    public function sendNativeLocationRequestMessage(string $to, string $locale = 'en'): array
+    {
+        $isArabic = strtolower(substr($locale, 0, 2)) === 'ar';
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $this->formatPhoneNumber($to),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'location_request_message',
+                'body' => [
+                    'type' => 'text',
+                    'text' => $isArabic
+                        ? 'يرجى الضغط على زر إرسال الموقع لمشاركة موقع التوصيل.'
+                        : 'Please tap Send location to share your delivery location.',
+                ],
+                'action' => ['name' => 'send_location'],
+            ],
+        ];
+
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            $payload,
+            'native location request'
+        );
+    }
+
+    private function postMessagePayload(string $url, array $payload, string $messageType): array
+    {
+        if (empty($this->phoneNoId) || empty($this->token)) {
+            throw new \RuntimeException('WhatsApp Cloud API configuration is missing.');
+        }
+
+        $response = Http::withToken($this->token)
+            ->acceptJson()
+            ->post($url, $payload);
+
+        if ($response->failed()) {
+            Log::error('WhatsApp message failed', [
+                'status' => $response->status(),
+                'response' => $response->json(),
+                'message_type' => $messageType,
+            ]);
+
+            throw new \RuntimeException('WhatsApp ' . $messageType . ' failed: ' . json_encode($response->json()));
+        }
+
+        return $response->json();
+    }
+
+    private function truncateText($value, int $limit): string
+    {
+        $value = trim((string) $value);
+        return function_exists('mb_substr') ? mb_substr($value, 0, $limit) : substr($value, 0, $limit);
+    }
+
     public function sendOrderConfirmationMessage($to, $order, $status = 'new')
     {
         try {
@@ -310,7 +441,7 @@ class WhatsappService
         return trim($text);
     }
 
-    private function formatPhoneNumber(string $phone): string
+    public function formatPhoneNumber(string $phone): string
     {
         $phone = trim($phone);
 

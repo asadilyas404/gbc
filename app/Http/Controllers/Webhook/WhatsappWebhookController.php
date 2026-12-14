@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers\Webhook;
+
+use App\Http\Controllers\Controller;
+use App\Models\CustomerAddress;
+use App\Models\CustomerLocationRequest;
+use App\Models\WhatsappWebhookMessage;
+use App\Services\WhatsappService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class WhatsappWebhookController extends Controller
+{
+    public function verify(Request $request)
+    {
+        if ($request->query('hub.mode') === 'subscribe'
+            && hash_equals((string) config('whatsapp.verify_token'), (string) $request->query('hub.verify_token'))) {
+            return response($request->query('hub.challenge'), 200);
+        }
+
+        return response('Forbidden', 403);
+    }
+
+    public function receive(Request $request, WhatsappService $whatsapp)
+    {
+        if (!$this->hasValidSignature($request)) {
+            return response()->json(['message' => 'Invalid webhook signature.'], 403);
+        }
+
+        foreach ($request->input('entry', []) as $entry) {
+            foreach ($entry['changes'] ?? [] as $change) {
+                foreach (data_get($change, 'value.messages', []) as $message) {
+                    $this->processMessage($message, $whatsapp);
+                }
+            }
+        }
+
+        return response()->json(['received' => true]);
+    }
+
+    private function processMessage(array $message, WhatsappService $whatsapp): void
+    {
+        $providerMessageId = (string) ($message['id'] ?? '');
+        if ($providerMessageId === '') {
+            return;
+        }
+
+        $webhookMessage = WhatsappWebhookMessage::firstOrCreate(
+            ['provider_message_id' => $providerMessageId],
+            [
+                'id' => (string) Str::uuid(),
+                'phone_e164' => $message['from'] ?? null,
+                'message_type' => $message['type'] ?? null,
+                'payload' => json_encode($message),
+                'status' => 'received',
+            ]
+        );
+
+        if ($webhookMessage->wasRecentlyCreated === false && $webhookMessage->status === 'processed') {
+            return;
+        }
+
+        try {
+            $contextId = data_get($message, 'context.id');
+            if (!$contextId) {
+                $this->markProcessed($webhookMessage);
+                return;
+            }
+
+            $locationRequest = CustomerLocationRequest::where('outbound_message_id', $contextId)
+                ->where('status', 'pending')
+                ->first();
+
+            if (!$locationRequest) {
+                $this->markProcessed($webhookMessage);
+                return;
+            }
+
+            if ($locationRequest->expires_at && $locationRequest->expires_at->isPast()) {
+                $locationRequest->update(['status' => 'expired']);
+                $this->markProcessed($webhookMessage);
+                return;
+            }
+
+            $action = $this->resolveAction($message);
+            if ($action === 'saved_locations') {
+                $locations = CustomerAddress::whereIn('contact_person_number', $this->phoneVariants($locationRequest->phone_e164))
+                    ->latest()
+                    ->limit(9)
+                    ->get();
+
+                if ($locations->isEmpty()) {
+                    $response = $whatsapp->sendNativeLocationRequestMessage($locationRequest->phone_e164, $locationRequest->locale);
+                } else {
+                    $response = $whatsapp->sendSavedLocationsListMessage($locationRequest->phone_e164, $locations, $locationRequest->locale);
+                }
+
+                $this->setOutboundMessageId($locationRequest, $response);
+            } elseif ($action === 'select_on_map') {
+                $response = $whatsapp->sendNativeLocationRequestMessage($locationRequest->phone_e164, $locationRequest->locale);
+                $this->setOutboundMessageId($locationRequest, $response);
+            } elseif (strpos($action, 'saved_location:') === 0) {
+                $savedLocationId = substr($action, strlen('saved_location:'));
+                $savedLocation = CustomerAddress::where('id', $savedLocationId)
+                    ->whereIn('contact_person_number', $this->phoneVariants($locationRequest->phone_e164))
+                    ->first();
+
+                if ($savedLocation) {
+                    $this->applySavedLocation($locationRequest, $savedLocation, $providerMessageId);
+                }
+            } elseif ($message['type'] === 'location' && isset($message['location']['latitude'], $message['location']['longitude'])) {
+                $this->applyIncomingLocation($locationRequest, $message['location'], $providerMessageId);
+            }
+
+            $this->markProcessed($webhookMessage);
+        } catch (\Throwable $exception) {
+            $webhookMessage->update([
+                'status' => 'failed',
+                'failure_reason' => $exception->getMessage(),
+            ]);
+            report($exception);
+        }
+    }
+
+    private function resolveAction(array $message): string
+    {
+        if ($message['type'] === 'location') {
+            return 'location';
+        }
+
+        if ($message['type'] === 'button') {
+            return (string) ($message['button']['payload'] ?? $message['button']['text'] ?? '');
+        }
+
+        if ($message['type'] === 'interactive') {
+            return (string) (
+                data_get($message, 'interactive.button_reply.id')
+                ?: data_get($message, 'interactive.list_reply.id')
+                ?: ''
+            );
+        }
+
+        return '';
+    }
+
+    private function applySavedLocation(CustomerLocationRequest $request, CustomerAddress $location, string $messageId): void
+    {
+        DB::transaction(function () use ($request, $location, $messageId) {
+            $request->refresh();
+            if ($request->status !== 'pending'
+                || ($request->expires_at && $request->expires_at->isPast())) {
+                if ($request->status === 'pending' && $request->expires_at && $request->expires_at->isPast()) {
+                    $request->update(['status' => 'expired']);
+                }
+                return;
+            }
+
+            $request->update([
+                'status' => 'received',
+                'selected_location_id' => $location->id,
+                'received_latitude' => $location->latitude,
+                'received_longitude' => $location->longitude,
+                'received_address' => $location->address,
+                'received_label' => $location->label,
+                'last_inbound_message_id' => $messageId,
+            ]);
+
+            $this->syncLocationToOrder($request, [
+                'address' => $location->address,
+                'longitude' => (string) $location->longitude,
+                'latitude' => (string) $location->latitude,
+                'location_label' => $location->label,
+            ]);
+        });
+    }
+
+    private function applyIncomingLocation(CustomerLocationRequest $request, array $location, string $messageId): void
+    {
+        DB::transaction(function () use ($request, $location, $messageId) {
+            $request->refresh();
+            if ($request->status !== 'pending'
+                || ($request->expires_at && $request->expires_at->isPast())) {
+                if ($request->status === 'pending' && $request->expires_at && $request->expires_at->isPast()) {
+                    $request->update(['status' => 'expired']);
+                }
+                return;
+            }
+
+            $request->update([
+                'status' => 'received',
+                'received_latitude' => (float) $location['latitude'],
+                'received_longitude' => (float) $location['longitude'],
+                'received_address' => $location['address'] ?? null,
+                'received_label' => $location['name'] ?? null,
+                'last_inbound_message_id' => $messageId,
+            ]);
+
+            $this->syncLocationToOrder($request, [
+                'address' => $location['address'] ?? null,
+                'longitude' => (string) $location['longitude'],
+                'latitude' => (string) $location['latitude'],
+                'location_label' => $location['name'] ?? null,
+            ]);
+        });
+    }
+
+    private function syncLocationToOrder(CustomerLocationRequest $request, array $location): void
+    {
+        if (!$request->order_id) {
+            return;
+        }
+
+        $order = $request->order;
+        if (!$order) {
+            return;
+        }
+
+        $existing = $order->delivery_address ? json_decode($order->delivery_address, true) : [];
+        $order->delivery_address = json_encode(array_merge(is_array($existing) ? $existing : [], $location));
+        $order->save();
+    }
+
+    private function setOutboundMessageId(CustomerLocationRequest $request, array $response): void
+    {
+        $messageId = data_get($response, 'messages.0.id');
+        if ($messageId) {
+            $request->update(['outbound_message_id' => $messageId]);
+        }
+    }
+
+    private function markProcessed(WhatsappWebhookMessage $message): void
+    {
+        $message->update([
+            'status' => 'processed',
+            'processed_at' => Carbon::now(),
+        ]);
+    }
+
+    private function hasValidSignature(Request $request): bool
+    {
+        $appSecret = (string) config('whatsapp.webhook_app_secret');
+        $signature = (string) $request->header('X-Hub-Signature-256');
+
+        if ($appSecret === '' || strpos($signature, 'sha256=') !== 0) {
+            return false;
+        }
+
+        $expected = 'sha256=' . hash_hmac('sha256', $request->getContent(), $appSecret);
+        return hash_equals($expected, $signature);
+    }
+
+    private function phoneVariants(string $phone): array
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+        $variants = array_filter([$phone, $digits]);
+
+        if (strpos($digits, '968') === 0 && strlen($digits) > 3) {
+            $variants[] = substr($digits, 3);
+        } elseif (preg_match('/^[79]\d{7}$/', $digits)) {
+            $variants[] = '968' . $digits;
+            $variants[] = '+968' . $digits;
+        }
+
+        return array_values(array_unique($variants));
+    }
+}

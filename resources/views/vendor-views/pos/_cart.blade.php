@@ -165,6 +165,7 @@ if (isset($cart['paid'])) {
 <form action="{{ route('vendor.pos.order') }}" id='order_place' method="post">
     @csrf
     <input type="hidden" name="user_id" id="customer_id">
+    <input type="hidden" name="location_request_id" id="location_request_id" value="{{ session('pos_location_request_id', '') }}">
     <input type="hidden" name="partner_id" id="partner_id" value="{{ $orderPartner ?? '' }}">
     <div class="box p-3">
         <dl class="row">

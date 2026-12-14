@@ -17,6 +17,9 @@ Route::get('/health-check', function () {
 
 Route::post('/push-sale-invoices', [DataPushController::class, 'pushInvoices']);
 
+Route::get('/whatsapp/webhook', [App\Http\Controllers\Webhook\WhatsappWebhookController::class, 'verify']);
+Route::post('/whatsapp/webhook', [App\Http\Controllers\Webhook\WhatsappWebhookController::class, 'receive']);
+
 // Print API routes
 Route::match(['get', 'post'], '/print/order', [PrintController::class, 'printOrder']);
 Route::match(['get', 'post'], '/print/kitchen-order', [PrintController::class, 'printOrderKitchen']);

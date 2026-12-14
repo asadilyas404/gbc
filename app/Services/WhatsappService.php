@@ -136,28 +136,54 @@ class WhatsappService
             throw new \RuntimeException('WhatsApp Cloud API configuration is missing.');
         }
 
-        $response = Http::withToken($this->token)
-            // The live server resolves graph.facebook.com to IPv6 first, but
-            // its PHP cURL runtime has no working IPv6 route. Match the
-            // verified server-side `curl -4` behavior.
-            ->withOptions([
-                'force_ip_resolve' => 'v4',
-                'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4],
-            ])
-            ->acceptJson()
-            ->post($url, $payload);
+        // Direct PHP cURL works as the nginx user with IPv4, while the
+        // current Guzzle transport still follows the failing resolver path.
+        $curl = curl_init($url);
+        $encodedPayload = json_encode($payload);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $encodedPayload,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $this->token,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_TIMEOUT => 30,
+        ]);
 
-        if ($response->failed()) {
-            Log::error('WhatsApp message failed', [
-                'status' => $response->status(),
-                'response' => $response->json(),
+        $responseBody = curl_exec($curl);
+        $curlErrorNumber = curl_errno($curl);
+        $curlError = curl_error($curl);
+        $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+
+        $responseData = is_string($responseBody) ? (json_decode($responseBody, true) ?: []) : [];
+
+        if ($responseBody === false || $curlErrorNumber !== 0) {
+            Log::error('WhatsApp message cURL failed', [
+                'status' => $status,
+                'curl_errno' => $curlErrorNumber,
+                'curl_error' => $curlError,
                 'message_type' => $messageType,
             ]);
 
-            throw new \RuntimeException('WhatsApp ' . $messageType . ' failed: ' . json_encode($response->json()));
+            throw new \RuntimeException('WhatsApp ' . $messageType . ' cURL error ' . $curlErrorNumber . ': ' . $curlError);
         }
 
-        return $response->json();
+        if ($status >= 400) {
+            Log::error('WhatsApp message failed', [
+                'status' => $status,
+                'response' => $responseData,
+                'message_type' => $messageType,
+            ]);
+
+            throw new \RuntimeException('WhatsApp ' . $messageType . ' failed: ' . json_encode($responseData));
+        }
+
+        return $responseData;
     }
 
     private function truncateText($value, int $limit): string

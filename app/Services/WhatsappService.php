@@ -150,6 +150,10 @@ class WhatsappService
                 'Accept: application/json',
             ],
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            // Do not inherit a broken proxy from the PHP-FPM environment.
+            // Direct IPv4 connectivity was verified as the nginx user.
+            CURLOPT_PROXY => '',
+            CURLOPT_NOPROXY => 'graph.facebook.com',
             CURLOPT_CONNECTTIMEOUT => 15,
             CURLOPT_TIMEOUT => 30,
         ]);

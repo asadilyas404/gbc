@@ -141,6 +141,7 @@ class WhatsappService
             // its PHP cURL runtime has no working IPv6 route. Match the
             // verified server-side `curl -4` behavior.
             ->withOptions([
+                'force_ip_resolve' => 'v4',
                 'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4],
             ])
             ->acceptJson()

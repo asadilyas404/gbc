@@ -137,6 +137,12 @@ class WhatsappService
         }
 
         $response = Http::withToken($this->token)
+            // The live server resolves graph.facebook.com to IPv6 first, but
+            // its PHP cURL runtime has no working IPv6 route. Match the
+            // verified server-side `curl -4` behavior.
+            ->withOptions([
+                'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4],
+            ])
             ->acceptJson()
             ->post($url, $payload);
 

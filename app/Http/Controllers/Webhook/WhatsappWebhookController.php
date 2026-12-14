@@ -16,9 +16,16 @@ class WhatsappWebhookController extends Controller
 {
     public function verify(Request $request)
     {
-        if ($request->query('hub.mode') === 'subscribe'
-            && hash_equals((string) config('whatsapp.verify_token'), (string) $request->query('hub.verify_token'))) {
-            return response($request->query('hub.challenge'), 200);
+        // PHP normalizes dotted query keys to underscores in some server
+        // configurations, so accept both Meta's dotted names and normalized
+        // equivalents.
+        $mode = $request->query('hub.mode') ?: $request->query('hub_mode');
+        $verifyToken = $request->query('hub.verify_token') ?: $request->query('hub_verify_token');
+        $challenge = $request->query('hub.challenge') ?: $request->query('hub_challenge');
+
+        if ($mode === 'subscribe'
+            && hash_equals((string) config('whatsapp.verify_token'), (string) $verifyToken)) {
+            return response($challenge, 200);
         }
 
         return response('Forbidden', 403);

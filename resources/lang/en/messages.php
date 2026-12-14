@@ -6704,4 +6704,6 @@
   'Snoonu Extra' => 'Snoonu Extra',
   'Zadkom Extra' => 'Zadkom Extra',
   'Khedmah Extra' => 'Khedmah Extra',
+  'If_disabled,_empty_phone_number_will_not_show_popup_warning' => 'If disabled, empty phone number will not show popup warning',
+  'If_enabled,_empty_phone_number_will_show_popup_warning' => 'If enabled, empty phone number will show popup warning',
 );

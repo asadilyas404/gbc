@@ -11,6 +11,7 @@ use App\Services\WhatsappService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class LocationRequestController extends Controller
@@ -100,6 +101,12 @@ class LocationRequestController extends Controller
             $locationRequest->update([
                 'status' => 'failed',
                 'failure_reason' => $exception->getMessage(),
+            ]);
+
+            Log::error('WhatsApp location request send failed', [
+                'request_id' => $locationRequest->id,
+                'branch_id' => $locationRequest->branch_id,
+                'error' => $exception->getMessage(),
             ]);
 
             return response()->json([

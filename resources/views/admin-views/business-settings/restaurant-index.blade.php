@@ -44,7 +44,7 @@
                                 {{ in_array((string) $pos_addon_quantity_enabled, ['1', 'true', 'on'], true) ? 'checked' : '' }}>
                             <span class="toggle-switch-label text"><span class="toggle-switch-indicator"></span></span>
                         </label>
-                        <small class="text-muted">Allow POS users to set add-on quantities independently.</small>
+                        <small class="text-muted">Show add-on quantity controls; quantities scale with the item quantity when it changes.</small>
                     </div>
                 </div>
                 @php($default_location = \App\Models\BusinessSetting::where('key', 'default_location')->first())

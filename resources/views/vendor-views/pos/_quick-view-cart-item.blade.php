@@ -473,6 +473,7 @@
 <script type="text/javascript">
     "use strict";
     cartQuantityInitialize();
+    var previousFoodQuantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
     // getVariantPrice();
     calculateTotal(1);
     var finalTotal = 0;
@@ -491,6 +492,15 @@
         $(document).on('change.variationAddonCart', 'input[name^="variation_addon_id"]', function() {
             var checkbox = $(this);
             var quantityContainer = checkbox.siblings('label').next('.variation-addon-quantity');
+            if (checkbox.is(':checked')) {
+                var quantity = getSelectedVariationAddonQuantity(checkbox);
+                var input = checkbox.closest('.add-on-container').find('.variation-addon-input');
+                input.val(quantity);
+                checkbox.attr('data-quantity-mode', quantity === getFoodQuantity() ? 'food' : 'manual');
+                checkbox.closest('.add-on-container').find('input[name^="variation_addon_mode"]').val(
+                    quantity === getFoodQuantity() ? 'food' : 'manual'
+                );
+            }
             syncVariationAddonQuantities();
 
             if (checkbox.is(':checked')) {
@@ -548,20 +558,61 @@
         });
 
         $(document).on('input.variationAddonCart change.variationAddonCart', '#add_new_product_quantity', function() {
-            syncVariationAddonQuantities();
+            scaleVariationAddonQuantities();
         });
 
         $(document).on('click.variationAddonCart', '.btn-number[data-field="quantity"]', function() {
-            setTimeout(syncVariationAddonQuantities, 0);
+            setTimeout(scaleVariationAddonQuantities, 0);
         });
     }
 
+    function getFoodQuantity() {
+        return Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+    }
+
+    function scaleVariationAddonQuantities() {
+        var quantity = getFoodQuantity();
+        var previousQuantity = Math.max(1, parseInt(previousFoodQuantity, 10) || 1);
+        if (quantity === previousQuantity) return;
+
+        var ratio = quantity / previousQuantity;
+        $('input.variation-addon-checkbox:checked').each(function() {
+            var container = $(this).closest('.add-on-container');
+            var input = container.find('.variation-addon-input');
+            var current = Math.max(1, parseInt(input.val(), 10) || previousQuantity);
+            var scaled = Math.max(1, Math.round(current * ratio));
+            input.val(scaled);
+            $(this).attr('data-quantity-mode', scaled === quantity ? 'food' : 'manual');
+            container.find('input[name^="variation_addon_mode"]').val(scaled === quantity ? 'food' : 'manual');
+            container.find('.variation-addon-quantity-badge').text(scaled);
+        });
+
+        previousFoodQuantity = quantity;
+        calculateTotal();
+    }
+
+    function getSelectedVariationAddonQuantity(excludedCheckbox) {
+        var quantity = getFoodQuantity();
+        $('input.variation-addon-checkbox:checked').each(function() {
+            if (excludedCheckbox && this === excludedCheckbox[0]) return;
+            var selectedQuantity = parseInt($(this).closest('.add-on-container').find('.variation-addon-input').val(), 10);
+            if (selectedQuantity > 0) {
+                quantity = selectedQuantity;
+                return false;
+            }
+        });
+        return quantity;
+    }
+
     function syncVariationAddonQuantities() {
-        var quantity = Math.max(1, parseInt($('#add_new_product_quantity').val(), 10) || 1);
+        var quantity = getFoodQuantity();
         var addonQuantityEnabled = @json($addonQuantityEnabled);
         $('input[name^="variation_addon_quantity"]').each(function() {
-            if (!addonQuantityEnabled || $(this).closest('.add-on-container').find('input.variation-addon-checkbox').data('quantity-mode') !== 'manual') {
+            var checkbox = $(this).closest('.add-on-container').find('input.variation-addon-checkbox');
+            if (!addonQuantityEnabled || checkbox.attr('data-quantity-mode') !== 'manual') {
                 $(this).val(quantity);
+                checkbox.attr('data-quantity-mode', 'food');
+                $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('food');
             }
             $(this).siblings('.variation-addon-quantity-badge').text($(this).val());
         });
@@ -570,10 +621,14 @@
     $(document).on('click.variationAddonCart', '.addon-quantity-minus, .addon-quantity-plus', function() {
         var input = $(this).closest('.variation-addon-quantity').find('.variation-addon-input');
         var current = Math.max(1, parseInt(input.val(), 10) || 1);
-        input.val(Math.max(1, current + ($(this).hasClass('addon-quantity-plus') ? 1 : -1)));
-        input.closest('.add-on-container').find('.variation-addon-checkbox').attr('data-quantity-mode', 'manual');
-        input.closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('manual');
-        input.siblings('.variation-addon-quantity-badge').text(input.val());
+        var nextQuantity = Math.max(1, current + ($(this).hasClass('addon-quantity-plus') ? 1 : -1));
+        var checkbox = input.closest('.add-on-container').find('.variation-addon-checkbox');
+        input.val(nextQuantity);
+        checkbox.attr('data-quantity-mode', nextQuantity === getFoodQuantity() ? 'food' : 'manual');
+        input.closest('.add-on-container').find('input[name^="variation_addon_mode"]').val(
+            nextQuantity === getFoodQuantity() ? 'food' : 'manual'
+        );
+        input.siblings('.variation-addon-quantity-badge').text(nextQuantity);
         calculateTotal();
     });
 

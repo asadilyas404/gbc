@@ -530,7 +530,8 @@
 
                         <tr>
                             <td colspan="4" class="addon-line">
-                                - {{ $addon['name'] ?? '' }}
+                                - {{ $addon['quantity'] ?? 1 }} x {{ $addon['name'] ?? '' }}
+                                +{{ number_format($addon['price'] ?? 0, 3) }} <span class="currency">(Ø±.Ø¹)</span>
                             </td>
                         </tr>
 

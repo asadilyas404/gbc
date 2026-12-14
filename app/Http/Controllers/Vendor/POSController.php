@@ -728,6 +728,10 @@ class POSController extends Controller
                     $currentQty = $currentItemInCart['quantity'];
                     $newQty = $data['quantity'];
 
+                    if ((int) $newQty !== (int) $currentQty) {
+                        $data = $cartService->withQuantity($data, (int) $newQty);
+                    }
+
                     if($orderId){
                         $currentItemPrice = $currentItemInCart['price'] + $currentItemInCart['addon_price'];
 

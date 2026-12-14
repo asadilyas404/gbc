@@ -46,26 +46,32 @@ class PosCartService
         return (int) $quantity;
     }
 
-    private function addonMode($mode, $quantity, $foodQuantity): string
-    {
-        $mode = $mode ?? ((float) $quantity === (float) $foodQuantity ? 'food' : 'manual');
-        if (!in_array($mode, ['food', 'manual'], true)) {
-            throw ValidationException::withMessages(['addon_quantity' => 'Invalid add-on quantity mode.']);
-        }
-        return $mode;
-    }
-
     public function withQuantity(array $item, int $quantity): array
     {
-        // Resolve legacy quantities against the old food quantity before changing it.
+        // Scale each add-on by the same food-quantity ratio. This preserves
+        // independent add-on quantities, e.g. 1 and 2 become 2 and 4 when the
+        // food quantity changes from 1 to 2.
+        $oldQuantity = max(1, (int) ($item['quantity'] ?? 1));
+        $ratio = $quantity / $oldQuantity;
+        $scale = static function ($value) use ($oldQuantity, $ratio): int {
+            $baseQuantity = is_numeric($value) && (float) $value > 0
+                ? (float) $value
+                : (float) $oldQuantity;
+
+            return max(1, (int) round($baseQuantity * $ratio));
+        };
+
         foreach ($item['add_ons'] ?? [] as $index => $id) {
-            $item['add_on_quantity_modes'][$index] = $this->addonMode($item['add_on_quantity_modes'][$index] ?? null,
-                $item['add_on_qtys'][$index] ?? $item['quantity'], $item['quantity']);
+            $item['add_on_qtys'][$index] = $scale($item['add_on_qtys'][$index] ?? $oldQuantity);
+            $item['add_on_quantity_modes'][$index] = $item['add_on_qtys'][$index] === $quantity ? 'food' : 'manual';
         }
         foreach ($item['variations'] ?? [] as $key => $variation) {
             foreach ($variation['addons'] ?? [] as $index => $addon) {
-                $item['variations'][$key]['addons'][$index]['quantity_mode'] = $this->addonMode(
-                    $addon['quantity_mode'] ?? null, $addon['quantity'] ?? $item['quantity'], $item['quantity']);
+                $addonQuantity = $scale($addon['quantity'] ?? $oldQuantity);
+                $item['variations'][$key]['addons'][$index]['quantity'] = $addonQuantity;
+                $item['variations'][$key]['addons'][$index]['quantity_mode'] = $addonQuantity === $quantity
+                    ? 'food'
+                    : 'manual';
             }
         }
         $item['quantity'] = $quantity;

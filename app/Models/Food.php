@@ -319,18 +319,7 @@ class Food extends Model
 
             if(is_string($value) &&  (json_decode($value, true) == null || count(json_decode($value, true)) == 0) && count($newVariations) > 0 && count($newVariationOptions) > 0 ){
                 $result = [];
-                $addonIdsByOption = null;
-                try {
-                    $addonIdsByOption = DB::table('food_option_addons')
-                        ->whereIn('option_list_id', $newVariationOptions->pluck('options_list_id')->filter()->all())
-                        ->get(['option_list_id', 'addon_id'])
-                        ->groupBy('option_list_id')
-                        ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->values()->all())
-                        ->all();
-                } catch (\Throwable $exception) {
-                    // Keep catalogue reads compatible until the new pivot is migrated.
-                    $addonIdsByOption = [];
-                }
+                $addonIdsByOption = $this->addonIdsByOptionList($newVariationOptions->pluck('options_list_id')->filter()->all());
 
                 foreach ($newVariations as $variation) {
                     $variationArray = [
@@ -383,22 +372,14 @@ class Food extends Model
                         ->values();
 
                     if ($optionListIds->isNotEmpty()) {
-                        try {
-                            $addonIdsByOption = DB::table('food_option_addons')
-                                ->whereIn('option_list_id', $optionListIds->all())
-                                ->get(['option_list_id', 'addon_id'])
-                                ->groupBy('option_list_id')
-                                ->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id)->values()->all())
-                                ->all();
-                        } catch (\Throwable $exception) {
-                            $addonIdsByOption = [];
-                        }
+                        $addonIdsByOption = $this->addonIdsByOptionList($optionListIds->all());
 
                         foreach ($variations as &$variation) {
                             foreach ($variation['values'] ?? [] as &$option) {
-                                $option['addon_ids'] = isset($option['options_list_id'])
-                                    ? ($addonIdsByOption[(int) $option['options_list_id']] ?? [])
-                                    : [];
+                                if (isset($option['options_list_id'])) {
+                                    $mappedAddonIds = $addonIdsByOption[(int) $option['options_list_id']] ?? null;
+                                    $option['addon_ids'] = $mappedAddonIds ?? (array) ($option['addon_ids'] ?? []);
+                                }
                             }
                             unset($option);
                         }
@@ -416,6 +397,41 @@ class Food extends Model
         }
 
     }
+
+    /**
+     * Read both the migrated and legacy option-list add-on pivots. During
+     * rollout either table can contain the current mapping.
+     */
+    private function addonIdsByOptionList(array $optionListIds): array
+    {
+        $optionListIds = array_values(array_unique(array_map('intval', array_filter($optionListIds))));
+        if (!$optionListIds) {
+            return [];
+        }
+
+        $mapped = [];
+        foreach (['food_option_addons', 'options_list_addons'] as $table) {
+            try {
+                $rows = DB::table($table)
+                    ->whereIn('option_list_id', $optionListIds)
+                    ->get(['option_list_id', 'addon_id']);
+
+                foreach ($rows as $row) {
+                    $optionListId = (int) $row->option_list_id;
+                    $mapped[$optionListId][] = (int) $row->addon_id;
+                }
+            } catch (\Throwable $exception) {
+                // A table may not exist on older branch databases.
+            }
+        }
+
+        foreach ($mapped as $optionListId => $addonIds) {
+            $mapped[$optionListId] = array_values(array_unique($addonIds));
+        }
+
+        return $mapped;
+    }
+
 // In Food model (app/Models/Food.php)
 public function add_ons()
 {

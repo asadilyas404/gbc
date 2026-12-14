@@ -17,6 +17,7 @@ class RestaurantConfig extends Model
         'extra_packaging_status'=>'boolean',
         'is_extra_packaging_active'=>'boolean',
         'extra_packaging_amount'=>'float',
+        'pos_addon_quantity_enabled'=>'boolean',
     ];
     protected $guarded = ['id'];
 

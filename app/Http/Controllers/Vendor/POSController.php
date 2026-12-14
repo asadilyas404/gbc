@@ -1936,9 +1936,13 @@ class POSController extends Controller
                         'id' => $addonId,
                         'name' => '',
                         'price' => 0,
-                        // Variation add-on quantity always follows the food quantity.
-                        'quantity' => (int) $request->quantity,
-                        'quantity_mode' => 'food',
+                        'quantity' => (int) $request->input(
+                            "variation_addon_quantity.{$variationKey}.{$optionId}.{$addonId}",
+                            $request->quantity
+                        ),
+                        'quantity_mode' => $request->filled("variation_addon_quantity.{$variationKey}.{$optionId}.{$addonId}")
+                            && (int) $request->input("variation_addon_quantity.{$variationKey}.{$optionId}.{$addonId}") !== (int) $request->quantity
+                            ? 'manual' : 'food',
                         'option_id' => $optionId,
                         'option_name' => data_get($option, 'label'),
                     ];
@@ -1990,6 +1994,7 @@ class POSController extends Controller
         return [
             'optionLists' => $optionLists,
             'availableAddons' => $availableAddons,
+            'addonQuantityEnabled' => in_array((string) Helpers::get_business_settings('pos_addon_quantity_enabled'), ['1', 'true', 'on'], true),
         ];
     }
 

@@ -35,6 +35,18 @@
             @php($name = \App\Models\BusinessSetting::where('key', 'business_name')->first())
 
             <div class="row g-3">
+                @php($pos_addon_quantity_enabled = App\CentralLogics\Helpers::get_business_settings('pos_addon_quantity_enabled'))
+                <div class="col-lg-4 col-sm-6">
+                    <div class="form-group mb-0">
+                        <label class="toggle-switch h--45px toggle-switch-sm d-flex justify-content-between border rounded px-3 py-0 form-control" for="pos_addon_quantity_enabled">
+                            <span class="pr-1 d-flex align-items-center switch--label">POS Add-on Quantity Controls</span>
+                            <input type="checkbox" class="toggle-switch-input" name="pos_addon_quantity_enabled" id="pos_addon_quantity_enabled" value="1"
+                                {{ in_array((string) $pos_addon_quantity_enabled, ['1', 'true', 'on'], true) ? 'checked' : '' }}>
+                            <span class="toggle-switch-label text"><span class="toggle-switch-indicator"></span></span>
+                        </label>
+                        <small class="text-muted">Allow POS users to set add-on quantities independently.</small>
+                    </div>
+                </div>
                 @php($default_location = \App\Models\BusinessSetting::where('key', 'default_location')->first())
                 @php($default_location = $default_location->value ? json_decode($default_location->value, true) : 0)
                 <div class="col-lg-12">

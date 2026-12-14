@@ -84,15 +84,17 @@ class PosCartService
             }
         }
         $catalogue = count($ids) ? AddOn::whereIn('id', array_unique($ids))->get()->keyBy('id') : collect([]);
-        $resolve = function ($id, $selectedQuantity, $mode) use ($catalogue, $quantity) {
+        $addonQuantityEnabled = in_array((string) Helpers::get_business_settings('pos_addon_quantity_enabled'), ['1', 'true', 'on'], true);
+        $resolve = function ($id, $selectedQuantity, $mode) use ($catalogue, $quantity, $addonQuantityEnabled) {
             $addon = $catalogue->get($id);
             if (!$addon) {
                 throw ValidationException::withMessages(['addon' => 'A selected add-on is no longer available. Remove it and select it again.']);
             }
-            // Add-on quantity is always one-for-one with the food quantity.
+            $resolvedQuantity = $addonQuantityEnabled ? $this->addonQuantity($selectedQuantity) : $quantity;
             return ['id' => $addon->id, 'name' => $addon->name,
                 'price' => $this->nonnegative($addon->price, 'addon_price'),
-                'quantity' => $quantity, 'quantity_mode' => 'food'];
+                'quantity' => $resolvedQuantity,
+                'quantity_mode' => $addonQuantityEnabled && $resolvedQuantity !== $quantity ? 'manual' : 'food'];
         };
         $selectedQuantities = $item['add_on_qtys'] ?? [];
         $modes = $item['add_on_quantity_modes'] ?? [];

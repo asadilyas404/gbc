@@ -90,6 +90,9 @@ class BusinessSettingsController extends Controller
         Helpers::businessUpdateOrInsert(['key' => 'extra_packaging_charge'], [
             'value' => $request['extra_packaging_charge'] ?? 0
         ]);
+        Helpers::businessUpdateOrInsert(['key' => 'pos_addon_quantity_enabled'], [
+            'value' => $request->boolean('pos_addon_quantity_enabled') ? 1 : 0
+        ]);
 
         Toastr::success(translate('messages.successfully_updated_to_changes_restart_app'));
         return back();

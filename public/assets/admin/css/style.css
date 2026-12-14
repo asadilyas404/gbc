@@ -1033,7 +1033,7 @@ input:checked + .slider:before {
 
 .initial-32 .addon-quantity-input {
     height: 2rem;
-    width: 7rem;
+    width: 6rem;
     z-index: 9;
     bottom: 1rem;
     visibility: hidden;
@@ -1516,9 +1516,9 @@ span.initial-38-7,
     position: absolute;
     right: 12px;
     height: 2rem;
-    width: 7rem;
+    width: 6rem;
     z-index: 9;
-    bottom: 0rem;
+    bottom: 1rem;
     visibility: hidden;
 }
 
@@ -2523,7 +2523,7 @@ span.initial-38-7,
 
 .initial-85 .addon-quantity-input {
     height: 2rem;
-    width: 7rem;
+    width: 6rem;
     z-index: 9;
     bottom: 1rem;
     visibility: hidden;

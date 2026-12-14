@@ -44,7 +44,15 @@ function syncPOSAddonQuantities() {
     const foodQuantity = form.querySelector('input[name="quantity"]');
     const quantity = Number(foodQuantity ? foodQuantity.value : 1);
     if (!Number.isInteger(quantity) || quantity < 1) return;
+    const addonQuantityEnabled = form.getAttribute('data-addon-quantity-enabled') === '1';
     form.querySelectorAll('input[name^="addon-quantity"], input[name^="variation_addon_quantity"]').forEach(function(input) {
+        // When proportional add-on controls are enabled, the quick-view
+        // handler must scale each existing quantity from its old value. Do
+        // not overwrite food-mode variation add-ons before that calculation.
+        if (addonQuantityEnabled && input.name.startsWith('variation_addon_quantity')) {
+            input.readOnly = false;
+            return;
+        }
         const mode = posAddonModeInput(input);
         if (mode && mode.value === 'food') input.value = quantity;
         input.readOnly = false;

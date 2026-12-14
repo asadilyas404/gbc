@@ -545,8 +545,22 @@
 
     function scaleVariationAddonQuantities() {
         var quantity = getFoodQuantity();
+        var addonQuantityEnabled = @json($addonQuantityEnabled);
         var previousQuantity = Math.max(1, parseInt(previousFoodQuantity, 10) || 1);
         if (quantity === previousQuantity) return;
+
+        if (!addonQuantityEnabled) {
+            $('input[name^="variation_addon_quantity"]').each(function() {
+                var checkbox = $(this).closest('.add-on-container').find('input.variation-addon-checkbox');
+                $(this).val(quantity);
+                checkbox.attr('data-quantity-mode', 'food');
+                $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('food');
+                $(this).siblings('.variation-addon-quantity-badge').text(quantity);
+            });
+            previousFoodQuantity = quantity;
+            calculateTotal();
+            return;
+        }
 
         var ratio = quantity / previousQuantity;
         $('input.variation-addon-checkbox:checked').each(function() {

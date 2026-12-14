@@ -48,26 +48,42 @@ class PosCartService
 
     public function withQuantity(array $item, int $quantity): array
     {
-        // Scale each add-on by the same food-quantity ratio. This preserves
-        // independent add-on quantities, e.g. 1 and 2 become 2 and 4 when the
-        // food quantity changes from 1 to 2.
-        $oldQuantity = max(1, (int) ($item['quantity'] ?? 1));
-        $ratio = $quantity / $oldQuantity;
-        $scale = static function ($value) use ($oldQuantity, $ratio): int {
-            $baseQuantity = is_numeric($value) && (float) $value > 0
-                ? (float) $value
-                : (float) $oldQuantity;
+        $addonQuantityEnabled = in_array(
+            (string) Helpers::get_business_settings('pos_addon_quantity_enabled'),
+            ['1', 'true', 'on'],
+            true
+        );
 
-            return max(1, (int) round($baseQuantity * $ratio));
-        };
+        if ($addonQuantityEnabled) {
+            // With the controls enabled, scale each add-on by the same
+            // food-quantity ratio. For example, 1 and 2 become 2 and 4 when
+            // the food quantity changes from 1 to 2.
+            $oldQuantity = max(1, (int) ($item['quantity'] ?? 1));
+            $ratio = $quantity / $oldQuantity;
+            $resolveQuantity = static function ($value) use ($oldQuantity, $ratio): int {
+                $baseQuantity = is_numeric($value) && (float) $value > 0
+                    ? (float) $value
+                    : (float) $oldQuantity;
+
+                return max(1, (int) round($baseQuantity * $ratio));
+            };
+        } else {
+            // With the controls disabled, every add-on must always match the
+            // food quantity; no manual/proportional quantity is retained.
+            $resolveQuantity = static function () use ($quantity): int {
+                return $quantity;
+            };
+        }
 
         foreach ($item['add_ons'] ?? [] as $index => $id) {
-            $item['add_on_qtys'][$index] = $scale($item['add_on_qtys'][$index] ?? $oldQuantity);
-            $item['add_on_quantity_modes'][$index] = $item['add_on_qtys'][$index] === $quantity ? 'food' : 'manual';
+            $item['add_on_qtys'][$index] = $resolveQuantity($item['add_on_qtys'][$index] ?? null);
+            $item['add_on_quantity_modes'][$index] = $item['add_on_qtys'][$index] === $quantity
+                ? 'food'
+                : 'manual';
         }
         foreach ($item['variations'] ?? [] as $key => $variation) {
             foreach ($variation['addons'] ?? [] as $index => $addon) {
-                $addonQuantity = $scale($addon['quantity'] ?? $oldQuantity);
+                $addonQuantity = $resolveQuantity($addon['quantity'] ?? null);
                 $item['variations'][$key]['addons'][$index]['quantity'] = $addonQuantity;
                 $item['variations'][$key]['addons'][$index]['quantity_mode'] = $addonQuantity === $quantity
                     ? 'food'

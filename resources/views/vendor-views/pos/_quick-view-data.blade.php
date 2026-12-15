@@ -440,6 +440,7 @@
         </div>
     </div>
 </div>
+@if (!($callCenter ?? false))
 <script type="text/javascript">
     "use strict";
     cartQuantityInitialize();
@@ -856,6 +857,7 @@
     // visible before the shown.bs.modal handler is registered.
     initializeVariationAddonControls();
 </script>
+@endif
 
 <style>
     /* Variation-specific addon styling */

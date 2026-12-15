@@ -19,6 +19,10 @@ use App\Models\PosOrderAdditionalDtl;
 use App\Models\CustomerLocationRequest;
 use App\Models\SaleCustomer;
 use App\Models\User;
+use App\Models\CallCenterZone;
+use App\Models\OrderRequest;
+use App\Models\TblSoftBranch;
+use App\Services\CallCenter;
 use App\Services\WhatsappService;
 use App\Services\PosDiscountService;
 use App\Services\PosCartService;
@@ -176,10 +180,7 @@ class POSController extends Controller
             }
         }
 
-        // BRANCH_ID is the stable namespace shared with the live sync server.
-        // Do not use the vendor's restaurant object here because each branch
-        // may run its own database with cloned restaurant records.
-        $branchId = config('constants.branch_id') ?: Helpers::get_restaurant_id();
+        $branchId = Helpers::get_restaurant_id();
         $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
         $orderDate = $branch ? $branch->orders_date : null;
         $orderPartners = DB::table('tbl_sale_order_partners')->orderBy('created_at')->get();
@@ -200,6 +201,42 @@ class POSController extends Controller
         $reasons = OrderCancelReason::where('status', 1)->where('user_type', 'restaurant')->get();
         $cancelStatuses = ['Unprepared', 'Prepared', 'Wasted'];
 
+        $callCenterMode = CallCenter::isAgent();
+        $callCenterInstalled = false;
+        $callCenterBranches = collect();
+        $callCenterZones = collect();
+        $callCenterWaitingCount = 0;
+        $callCenterPreparationMinutes = 20;
+        $callCenterHandoverMinutes = 5;
+        $callCenterMapKey = null;
+        $callCenterMapLat = 23.5880;
+        $callCenterMapLng = 58.3829;
+        $callCenterQueueJobs = [];
+        $callCenterDriverFleet = [];
+
+        if ($callCenterMode) {
+            $callCenterInstalled = $this->callCenterTablesReady();
+            $callCenterBranches = TblSoftBranch::query()->orderBy('branch_name')->get();
+            $callCenterZones = $callCenterInstalled
+                ? CallCenterZone::query()->orderBy('name')->get()
+                : collect();
+            $callCenterWaitingCount = $callCenterInstalled
+                ? OrderRequest::query()->whereIn('status', ['pending', 'rejected'])->count()
+                : 0;
+            $callCenterPreparationMinutes = $callCenterInstalled ? CallCenter::preparationMinutes() : 20;
+            $callCenterHandoverMinutes = $callCenterInstalled ? CallCenter::handoverMinutes() : 5;
+            $callCenterMapKey = optional(BusinessSetting::where('key', 'map_api_key')->first())->value;
+            $restaurantData = Helpers::get_restaurant_data();
+            $callCenterMapLat = (float) ($restaurantData->latitude ?? 0) ?: 23.5880;
+            $callCenterMapLng = (float) ($restaurantData->longitude ?? 0) ?: 58.3829;
+            if ($callCenterInstalled) {
+                foreach ($callCenterBranches as $branch) {
+                    $callCenterQueueJobs[(string) $branch->branch_id] = CallCenter::queueJobs((int) $branch->branch_id);
+                    $callCenterDriverFleet[(string) $branch->branch_id] = CallCenter::driverFleet((int) $branch->branch_id);
+                }
+            }
+        }
+
         return view('vendor-views.pos.index-new', compact(
             'categories',
             'subcategories',
@@ -216,8 +253,32 @@ class POSController extends Controller
             'bankaccounts',
             'updateDate',
             'reasons',
-            'cancelStatuses'
+            'cancelStatuses',
+            'callCenterMode',
+            'callCenterInstalled',
+            'callCenterBranches',
+            'callCenterZones',
+            'callCenterWaitingCount',
+            'callCenterPreparationMinutes',
+            'callCenterHandoverMinutes',
+            'callCenterMapKey',
+            'callCenterMapLat',
+            'callCenterMapLng',
+            'callCenterQueueJobs',
+            'callCenterDriverFleet'
         ));
+    }
+
+    private function callCenterTablesReady(): bool
+    {
+        try {
+            $row = DB::selectOne("SELECT COUNT(*) AS total FROM user_tables WHERE table_name = 'ORDER_REQUESTS'");
+            $values = array_change_key_case((array) $row, CASE_LOWER);
+
+            return (int) ($values['total'] ?? 0) > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     public function quick_view(Request $request)
@@ -840,11 +901,14 @@ class POSController extends Controller
             $draftDetails['delivery_type'] = $editingOrder->delivery_type ?? null;
         }
 
+        $callCenterMode = CallCenter::isAgent();
+
         return view('vendor-views.pos._cart', compact(
             'draftDetails',
             'editingOrder',
             'orderPartner',
-            'bankaccounts'
+            'bankaccounts',
+            'callCenterMode'
         ));
     }
 
@@ -1035,6 +1099,11 @@ class POSController extends Controller
 
     public function place_order(Request $request)
     {
+        if (CallCenter::isAgent()) {
+            Toastr::error('Call center agents can only save requests. Use Save request instead of Place order.');
+            return back();
+        }
+
         $activeSession = \App\Models\ShiftSession::current()
         ->where('user_id', auth('vendor')->id() ?? auth('vendor_employee')->id())
         ->first();
@@ -1044,17 +1113,22 @@ class POSController extends Controller
         }
 
         $editing_order_id = session('editing_order_id');
+        $businessBranch = null;
         if (!$editing_order_id) {
-            $branchId = config('constants.branch_id') ?? Helpers::get_restaurant_id();
-            $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
-            $orderDate = $branch ? $branch->orders_date : null;
+            $businessBranch = DB::table('tbl_soft_branch')->where('branch_id', Helpers::get_restaurant_id())->first();
+            $orderDate = $businessBranch->orders_date ?? null;
             $tz = config('timezone') ?: 'Asia/Muscat';
             $previousDate = $orderDate ? Carbon::parse($orderDate) : null;
             $currentDate = Carbon::now($tz);
 
-            if ($previousDate && $previousDate->toDateString() != $currentDate->toDateString()
+            if (!$previousDate) {
+                Toastr::error('Branch business date is not set. Update the session date in printer settings before placing orders.');
+                return back();
+            }
+
+            if ($previousDate->toDateString() != $currentDate->toDateString()
                 && $currentDate->hour >= 8) {
-                Toastr::error('Session Date is outdated (' . ($previousDate ? $previousDate->format('d F, Y') : '') . '). Please update session date in printer settings before placing orders.');
+                Toastr::error('Session Date is outdated (' . $previousDate->format('d F, Y') . '). Please update session date in printer settings before placing orders.');
                 return back();
             }
         }
@@ -1227,14 +1301,13 @@ class POSController extends Controller
                 $order = new Order();
                 $order->id = Helpers::generateGlobalId($branchId);
                 $order->is_pushed = 'N';
-                $branch = DB::table('tbl_soft_branch')->where('branch_id', $branchId)->first();
-                $orderDate = $branch ? $branch->orders_date : null;
+                $orderDate = $businessBranch->orders_date;
                 $order->order_date = $orderDate;
 
                 $today = Carbon::parse($orderDate);
 
                 // xxx: branch id
-                $branchPart = str_pad($branchId, 3, '0', STR_PAD_LEFT);
+                $branchPart = str_pad((string) Helpers::get_restaurant_id(), 3, '0', STR_PAD_LEFT);
 
                 // yyy: day number in year
                 $dayPart = str_pad($today->dayOfYear, 3, '0', STR_PAD_LEFT);

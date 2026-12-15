@@ -78,7 +78,7 @@
                     @if ($callCenterMapKey)
                         <small class="text-muted d-block mb-1">Optional. Drop a pin on the map to fill this in.</small>
                     @endif
-                    <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500" {{ $showDeliveryFields ? 'required' : '' }}>{{ old('address') }}</textarea>
+                    <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500">{{ old('address') }}</textarea>
                 </div>
                 @if ($callCenterMapKey)
                     <div class="form-group">
@@ -287,10 +287,12 @@
             const delivery = orderType(document.getElementById('request-form')) === 'delivery';
             const box = document.getElementById('delivery-fields');
             if (box) box.style.display = delivery ? '' : 'none';
-            ['cc_address', 'zone_id', 'cc_delivery_fee'].forEach(function (id) {
+            ['zone_id', 'cc_delivery_fee'].forEach(function (id) {
                 const field = document.getElementById(id);
                 if (field) field.required = delivery;
             });
+            const addressField = document.getElementById('cc_address');
+            if (addressField) addressField.required = false;
             showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
         }
 

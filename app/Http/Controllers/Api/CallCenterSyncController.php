@@ -20,23 +20,21 @@ class CallCenterSyncController extends Controller
         $pendingIds = $this->idList($request->query('pending_ids'));
         $cursor = $this->cursor($branchId, self::REQUEST_CURSOR);
 
-        $query = DB::connection('oracle')->table('order_requests');
-        if ($cursor) {
-            $query->where('updated_at', '>', $cursor->toDateTimeString())
-                ->where(function ($inner) use ($branchId, $pendingIds) {
-                    $inner->where('restaurant_id', $branchId);
-                    if ($pendingIds) {
-                        $inner->orWhereIn('id', $pendingIds);
-                    }
+        $query = DB::connection('oracle')->table('order_requests')
+            ->where(function ($inner) use ($branchId, $pendingIds, $cursor) {
+                $inner->where(function ($pending) use ($branchId) {
+                    $pending->where('restaurant_id', $branchId)->where('status', 'pending');
                 });
-        } else {
-            $query->where(function ($inner) use ($branchId, $pendingIds) {
-                $inner->where('restaurant_id', $branchId)->where('status', 'pending');
                 if ($pendingIds) {
                     $inner->orWhereIn('id', $pendingIds);
                 }
+                if ($cursor) {
+                    $inner->orWhere(function ($changed) use ($branchId, $cursor) {
+                        $changed->where('restaurant_id', $branchId)
+                            ->where('updated_at', '>', $cursor->toDateTimeString());
+                    });
+                }
             });
-        }
 
         $requests = $query->orderBy('updated_at')->limit(200)->get()->map(function ($row) {
             return $this->record($row);

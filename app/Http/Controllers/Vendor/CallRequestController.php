@@ -73,7 +73,7 @@ class CallRequestController extends Controller
 
         $claimed = OrderRequest::query()
             ->whereKey($orderRequest->id)
-            ->where('restaurant_id', Helpers::get_restaurant_id())
+            ->where('restaurant_id', $this->terminalBranchId())
             ->where('status', 'pending')
             ->whereNull('order_id')
             ->update([
@@ -170,7 +170,7 @@ class CallRequestController extends Controller
 
         $this->restoreSessionCart($savedCart, $savedAddress, $savedEditing, $savedPartner);
 
-        CallCenter::notifyBranch((int) Helpers::get_restaurant_id());
+        CallCenter::notifyBranch($this->terminalBranchId());
 
         return $this->finishInbox(true, 'Request accepted. Order sent to the kitchen.', 'accepted');
     }
@@ -196,7 +196,7 @@ class CallRequestController extends Controller
             'is_pushed' => 'N',
         ]);
 
-        CallCenter::notifyBranch((int) Helpers::get_restaurant_id());
+        CallCenter::notifyBranch($this->terminalBranchId());
 
         return $this->finishInbox(true, 'Request rejected.', 'rejected');
     }
@@ -220,7 +220,7 @@ class CallRequestController extends Controller
             $status = 'pending';
         }
 
-        $branchId = Helpers::get_restaurant_id();
+        $branchId = $this->terminalBranchId();
         $requests = OrderRequest::query()
             ->with(['details', 'branch', 'order'])
             ->where('restaurant_id', $branchId)
@@ -265,6 +265,13 @@ class CallRequestController extends Controller
         return redirect()->route('vendor.call-requests.index', $params);
     }
 
+    private function terminalBranchId(): int
+    {
+        $branchId = (int) config('constants.branch_id');
+
+        return $branchId > 0 ? $branchId : (int) Helpers::get_restaurant_id();
+    }
+
     private function assertBranchInbox(): void
     {
         if (!CallCenter::canSeeBranchInbox()) {
@@ -275,7 +282,7 @@ class CallRequestController extends Controller
     private function branchRequest($id): OrderRequest
     {
         $orderRequest = OrderRequest::query()
-            ->where('restaurant_id', Helpers::get_restaurant_id())
+            ->where('restaurant_id', $this->terminalBranchId())
             ->whereKey($id)
             ->first();
 

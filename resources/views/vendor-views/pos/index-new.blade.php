@@ -522,8 +522,8 @@
             <style>
                 #requests-modal .cc-requests-dialog {
                     max-width: 920px;
-                    height: 560px;
-                    margin-top: 6vh;
+                    height: 90vh;
+                    margin: 5vh auto;
                 }
                 #requests-modal .modal-content {
                     height: 100%;

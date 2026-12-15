@@ -13,7 +13,7 @@ Deploylogics (the ERP) and the live POS share the user database. Branches downlo
 | Kitchen | That shop's terminal | Uses the existing Order Ready button |
 | Driver | Live site | Marks available, picked up, handed over, and back at branch |
 
-A shop terminal has `LIVE_SERVER_API_URL` set, so My deliveries there only shows the synced status. The buttons I am available, Picked up, Handed over, and Back at branch are on the live site. The live server must not have `LIVE_SERVER_API_URL` set, or those buttons stay hidden there too and the server tries to sync with itself.
+A shop terminal sets `LIVE_SERVER_API_URL` to the live API, so My deliveries there only shows the synced status. The buttons I am available, Picked up, Handed over, and Back at branch are on the live site. On the live server set `LIVE_SERVER_API_URL=` with nothing after the equals sign. If the line is missing, the app uses the old default `https://malikalpizza.royalerp.net/api/v1`, hides those buttons, and tries to sync with that old host.
 
 ## Branch identity
 
@@ -30,11 +30,11 @@ After changing `BRANCH_ID`, restart the app.
 Do this on the live server before any shop with the new code starts its order sync. The order upload now sends `call_center_order` and `driver_assigned_at`. If those columns are missing on live, the normal order sync fails for every order.
 
 1. Deploy this POS code to the live server.
-2. On live, confirm `LIVE_SERVER_API_URL` is empty.
+2. On live, set `LIVE_SERVER_API_URL=` with an empty value, then run `php artisan config:clear`. A missing line still uses the old royalerp address.
 3. On live, run `php artisan call-center:install`.
 4. Confirm the `global_id_reservations` table exists (migration `2026_11_25_000001`). Order ids cannot be created without it.
 5. Deploy the same POS code to each shop terminal.
-6. On each shop, set `BRANCH_ID` to that shop and set `LIVE_SERVER_API_URL` to the live API (`https://…/api/v1`).
+6. On each shop, set `BRANCH_ID` to that shop and set `LIVE_SERVER_API_URL` to `https://malekalpizza.sufratalmalek.com/api/v1`.
 7. On each shop, run `php artisan call-center:install`.
 8. Deploy the ERP change that adds Call Center, Call Center Settings, and Driver to the role screen (`deploylogics` `RoleController` vendor-module list).
 9. Confirm Windows Task Scheduler (or cron) runs `php artisan schedule:run` every minute on live and on every shop. Nothing syncs if the scheduler is stopped.
@@ -148,7 +148,7 @@ Live applies an accept or reject only while that request is still pending. A sho
 
 ## This computer is the head-office terminal
 
-Use it as branch 19, the branch side of a sync test. The public site is live. `BRANCH_ID=19` and `APP_MODE=local`. Leave `LIVE_SERVER_API_URL` unset so this app calls the default live API.
+Use it as branch 19, the branch side of a sync test. The live site is `https://malekalpizza.sufratalmalek.com`. `BRANCH_ID=19` and `APP_MODE=local`. Set `LIVE_SERVER_API_URL=https://malekalpizza.sufratalmalek.com/api/v1`. Leaving it unset sends sync to the old royalerp host.
 
 This database has no `tbl_soft_branch` row for 19. The agent can send a request only to a branch that exists. Confirm branch 19 exists on live before the test. If it does not, add Head Office there first. This terminal pulls requests whose restaurant id is 19.
 
@@ -163,7 +163,7 @@ php artisan call-center:install
 php artisan schedule:run
 ```
 
-Confirm live `LIVE_SERVER_API_URL` is empty so drivers see I am available, Picked up, Handed over, and Back at branch. Then run the day-to-day check. The agent and the driver use the live site. This computer accepts the request and assigns the driver.
+Confirm the live `.env` has `LIVE_SERVER_API_URL=` with an empty value, then `php artisan config:clear`, so drivers see I am available, Picked up, Handed over, and Back at branch. Then run the day-to-day check. The agent and the driver use the live site. This computer accepts the request and assigns the driver.
 
 ## Leave these alone
 

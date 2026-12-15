@@ -64,7 +64,7 @@ class DriverController extends Controller
 
         return view('vendor-views.driver._assign', [
             'order' => $order,
-            'drivers' => DriverDesk::onDuty((int) $order->restaurant_id),
+            'drivers' => DriverDesk::onDuty(DriverDesk::fleetBranch($order)),
         ]);
     }
 

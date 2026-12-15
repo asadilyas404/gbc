@@ -1111,7 +1111,8 @@
             channel.bind('my-event', function(data) {
                 console.log('[DEBUG] Order list my-event received:', data);
                 if (data.event_type === 'call_request') {
-                    if (!data.branch_id || !window.currentBranchId || parseInt(data.branch_id) === parseInt(window.currentBranchId)) {
+                    const requestBranchId = window.callRequestBranchId || window.currentBranchId;
+                    if (!data.branch_id || !requestBranchId || parseInt(data.branch_id) === parseInt(requestBranchId)) {
                         refreshOrderCallRequests();
                     }
                     return;

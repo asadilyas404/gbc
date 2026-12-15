@@ -95,9 +95,19 @@ class DriverDesk
         ];
     }
 
+    public static function fleetBranch(Order $order): int
+    {
+        $terminal = (int) config('constants.branch_id');
+        if ($terminal > 0 && strtoupper(trim((string) $order->call_center_order)) === 'Y') {
+            return $terminal;
+        }
+
+        return (int) $order->restaurant_id;
+    }
+
     public static function assign(Order $order, int $driverId, int $actorId): string
     {
-        $restaurantId = (int) $order->restaurant_id;
+        $restaurantId = self::fleetBranch($order);
         $allowed = false;
         foreach (self::onDuty($restaurantId) as $driver) {
             if ($driver['id'] === $driverId) {
@@ -240,7 +250,11 @@ class DriverDesk
     private static function dutyRows(int $restaurantId): array
     {
         $roleIds = [];
-        $roles = EmployeeRole::query()->where('restaurant_id', $restaurantId)->get(['id', 'modules']);
+        $roles = EmployeeRole::query()
+            ->where(function ($query) use ($restaurantId) {
+                $query->where('restaurant_id', $restaurantId)->orWhereNull('restaurant_id');
+            })
+            ->get(['id', 'modules']);
         foreach ($roles as $role) {
             $modules = json_decode((string) $role->modules, true);
             if (is_array($modules) && in_array('driver', $modules, true)) {

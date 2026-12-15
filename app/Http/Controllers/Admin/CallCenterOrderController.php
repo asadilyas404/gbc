@@ -346,7 +346,7 @@ class CallCenterOrderController extends Controller
         $rules = [
             'customer_name' => 'required|string|max:191',
             'customer_phone' => 'required|string|max:30',
-            'address' => 'required_if:delivery_type,delivery|nullable|string|max:500',
+            'address' => 'nullable|string|max:500',
             'restaurant_id' => 'required|integer',
             'zone_id' => 'required_if:delivery_type,delivery|nullable|integer',
             'delivery_fee' => 'required_if:delivery_type,delivery|nullable|numeric|min:0|max:999',
@@ -358,7 +358,8 @@ class CallCenterOrderController extends Controller
         $data = $request->validate($rules);
         $data['customer_name'] = trim($data['customer_name']);
         $data['customer_phone'] = trim($data['customer_phone']);
-        $data['address'] = $delivery ? trim((string) $data['address']) : null;
+        $address = $delivery ? trim((string) ($data['address'] ?? '')) : '';
+        $data['address'] = $address === '' ? null : $address;
         $data['delivery_fee'] = $delivery ? $data['delivery_fee'] : 0;
         $data['latitude'] = $delivery && $data['latitude'] !== null && $data['latitude'] !== '' ? $data['latitude'] : null;
         $data['longitude'] = $delivery && $data['longitude'] !== null && $data['longitude'] !== '' ? $data['longitude'] : null;

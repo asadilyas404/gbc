@@ -821,8 +821,7 @@
         const currentStatusFilter = '{{ $st }}';
         const callRequestFeedUrl = @json(route('vendor.call-requests.feed'));
         let callRequestDialogStatus = 'pending';
-        let lastCallRequestCount = null;
-        let callRequestBurstTimers = [];
+        let callRequestRingTimer = null;
 
         function loadCallRequestDialog(status) {
             callRequestDialogStatus = status || 'pending';
@@ -849,42 +848,34 @@
             }
         }
 
-        function stopCallRequestBurst() {
-            callRequestBurstTimers.forEach(function (timer) {
-                clearTimeout(timer);
-            });
-            callRequestBurstTimers = [];
+        function stopCallRequestRing() {
+            if (callRequestRingTimer) {
+                clearInterval(callRequestRingTimer);
+                callRequestRingTimer = null;
+            }
             $('#open-order-call-requests').removeClass('is-ringing');
         }
 
-        function startCallRequestBurst() {
-            stopCallRequestBurst();
+        function startCallRequestRing() {
+            if (callRequestRingTimer) {
+                return;
+            }
             const button = $('#open-order-call-requests');
             button.addClass('is-ringing');
-            [0, 2500, 5000].forEach(function (delay, index) {
-                callRequestBurstTimers.push(setTimeout(function () {
-                    playCallRequestSound();
-                    if (index === 2) {
-                        button.removeClass('is-ringing');
-                    }
-                }, delay));
-            });
+            playCallRequestSound();
+            callRequestRingTimer = setInterval(playCallRequestSound, 2500);
         }
 
         function setCallRequestAlert(pending) {
             const button = $('#open-order-call-requests');
             if (!button.length) return;
-            const previous = lastCallRequestCount;
-            lastCallRequestCount = pending;
             $('#order-call-request-count').text(pending);
             if (pending > 0) {
                 button.addClass('is-pending');
-                if (previous === null || pending > previous) {
-                    startCallRequestBurst();
-                }
+                startCallRequestRing();
             } else {
                 button.removeClass('is-pending');
-                stopCallRequestBurst();
+                stopCallRequestRing();
             }
         }
 

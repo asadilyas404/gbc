@@ -127,8 +127,14 @@ class CallCenterOrderController extends Controller
         }
 
         $data = $this->validateRequest($request);
-        $zone = $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']);
-        $quote = CallCenter::quote((int) $zone->delivery_minutes, (int) $data['restaurant_id'], $data['delivery_type'], (int) $zone->id);
+        $delivery = $data['delivery_type'] === 'delivery';
+        $zone = $delivery ? $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']) : null;
+        $quote = CallCenter::quote(
+            $zone ? (int) $zone->delivery_minutes : 0,
+            (int) $data['restaurant_id'],
+            $data['delivery_type'],
+            $zone ? (int) $zone->id : null
+        );
         $customerId = $this->rememberCustomer($data['customer_name'], $data['customer_phone'], $data['address']);
 
         DB::transaction(function () use ($data, $zone, $quote, $lines, $customerId) {
@@ -140,8 +146,8 @@ class CallCenterOrderController extends Controller
                 'latitude' => $data['latitude'],
                 'longitude' => $data['longitude'],
                 'restaurant_id' => $data['restaurant_id'],
-                'zone_id' => $zone->id,
-                'zone_name' => $zone->name,
+                'zone_id' => $zone ? $zone->id : null,
+                'zone_name' => $zone ? $zone->name : null,
                 'preparation_minutes' => $quote['preparation_minutes'],
                 'zone_delivery_minutes' => $quote['zone_delivery_minutes'],
                 'handover_minutes' => $quote['handover_minutes'],
@@ -204,25 +210,32 @@ class CallCenterOrderController extends Controller
     {
         $this->assertAgent();
         $orderRequest = $this->openRequest($id);
-        $data = $request->validate([
-            'restaurant_id' => 'required|integer',
-            'zone_id' => 'required|integer',
-            'delivery_fee' => 'required|numeric|min:0|max:999',
-        ]);
-        $zone = $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']);
+        $delivery = ($orderRequest->delivery_type ?: 'delivery') === 'delivery';
+        $rules = ['restaurant_id' => 'required|integer'];
+        if ($delivery) {
+            $rules['zone_id'] = 'required|integer';
+            $rules['delivery_fee'] = 'required|numeric|min:0|max:999';
+        }
+        $data = $request->validate($rules);
+        $zone = $delivery ? $this->zoneForBranch((int) $data['zone_id'], (int) $data['restaurant_id']) : null;
         $previousBranch = (int) $orderRequest->restaurant_id;
-        $quote = CallCenter::quote((int) $zone->delivery_minutes, (int) $data['restaurant_id'], $orderRequest->delivery_type, (int) $zone->id);
+        $quote = CallCenter::quote(
+            $zone ? (int) $zone->delivery_minutes : 0,
+            (int) $data['restaurant_id'],
+            $orderRequest->delivery_type,
+            $zone ? (int) $zone->id : null
+        );
 
         $orderRequest->update([
             'restaurant_id' => $data['restaurant_id'],
-            'zone_id' => $zone->id,
-            'zone_name' => $zone->name,
+            'zone_id' => $zone ? $zone->id : null,
+            'zone_name' => $zone ? $zone->name : null,
             'preparation_minutes' => $quote['preparation_minutes'],
             'zone_delivery_minutes' => $quote['zone_delivery_minutes'],
             'handover_minutes' => $quote['handover_minutes'],
             'customer_eta_minutes' => $quote['customer_eta_minutes'],
             'driver_return_minutes' => $quote['driver_return_minutes'],
-            'delivery_fee' => $data['delivery_fee'],
+            'delivery_fee' => $delivery ? $data['delivery_fee'] : 0,
             'status' => 'pending',
             'reject_reason' => null,
             'rejected_at' => null,
@@ -317,13 +330,26 @@ class CallCenterOrderController extends Controller
 
     private function validateRequest(Request $request): array
     {
+        $delivery = $request->input('delivery_type') === 'delivery';
+        if (!$delivery) {
+            $request->merge([
+                'address' => null,
+                'zone_id' => null,
+                'delivery_fee' => 0,
+                'latitude' => null,
+                'longitude' => null,
+            ]);
+        } elseif ($request->input('zone_id') === '') {
+            $request->merge(['zone_id' => null]);
+        }
+
         $rules = [
             'customer_name' => 'required|string|max:191',
             'customer_phone' => 'required|string|max:30',
-            'address' => 'required|string|max:500',
+            'address' => 'required_if:delivery_type,delivery|nullable|string|max:500',
             'restaurant_id' => 'required|integer',
-            'zone_id' => 'required|integer',
-            'delivery_fee' => 'required|numeric|min:0|max:999',
+            'zone_id' => 'required_if:delivery_type,delivery|nullable|integer',
+            'delivery_fee' => 'required_if:delivery_type,delivery|nullable|numeric|min:0|max:999',
             'delivery_type' => 'required|in:take_away,dine_in,delivery',
             'latitude' => 'nullable|numeric',
             'longitude' => 'nullable|numeric',
@@ -332,9 +358,10 @@ class CallCenterOrderController extends Controller
         $data = $request->validate($rules);
         $data['customer_name'] = trim($data['customer_name']);
         $data['customer_phone'] = trim($data['customer_phone']);
-        $data['address'] = trim($data['address']);
-        $data['latitude'] = $data['latitude'] !== null && $data['latitude'] !== '' ? $data['latitude'] : null;
-        $data['longitude'] = $data['longitude'] !== null && $data['longitude'] !== '' ? $data['longitude'] : null;
+        $data['address'] = $delivery ? trim((string) $data['address']) : null;
+        $data['delivery_fee'] = $delivery ? $data['delivery_fee'] : 0;
+        $data['latitude'] = $delivery && $data['latitude'] !== null && $data['latitude'] !== '' ? $data['latitude'] : null;
+        $data['longitude'] = $delivery && $data['longitude'] !== null && $data['longitude'] !== '' ? $data['longitude'] : null;
 
         if (!TblSoftBranch::query()->where('branch_id', $data['restaurant_id'])->exists()) {
             throw ValidationException::withMessages(['restaurant_id' => 'Branch not found.']);

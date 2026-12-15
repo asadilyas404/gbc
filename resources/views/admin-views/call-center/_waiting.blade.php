@@ -114,16 +114,22 @@
                                 {{ translate('Delivery') }}
                             @endif
                         </div>
-                        <div>{{ $item->address }}</div>
+                        @if ($item->delivery_type === 'delivery')
+                            <div>{{ $item->address }}</div>
+                        @endif
                         <div class="mt-2">{{ optional($item->branch)->branch_name }}</div>
-                        <div class="text-muted">{{ $item->zone_name }}</div>
+                        @if ($item->delivery_type === 'delivery')
+                            <div class="text-muted">{{ $item->zone_name }}</div>
+                        @endif
                         <div class="mt-2 font-weight-bold">Tell the customer: {{ (int) $item->customer_eta_minutes }} minutes</div>
                     </div>
                 </div>
                 <div class="col-md-6 mb-3">
                     <div class="border rounded p-3 h-100">
                         <div class="text-muted small mb-2">Amount</div>
-                        <div class="d-flex justify-content-between"><span>{{ translate('messages.delivery_fee') }}</span><span>{{ \App\CentralLogics\Helpers::format_currency($item->delivery_fee) }}</span></div>
+                        @if ($item->delivery_type === 'delivery')
+                            <div class="d-flex justify-content-between"><span>{{ translate('messages.delivery_fee') }}</span><span>{{ \App\CentralLogics\Helpers::format_currency($item->delivery_fee) }}</span></div>
+                        @endif
                         <div class="d-flex justify-content-between mt-2 font-weight-bold"><span>To collect</span><span>{{ \App\CentralLogics\Helpers::format_currency($collect) }}</span></div>
                     </div>
                 </div>
@@ -159,14 +165,16 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <label class="mb-1">Zone</label>
-                            <select name="zone_id" class="form-control cc-move-zone" required data-selected="{{ $item->zone_id }}"></select>
-                        </div>
-                        <div class="col-md-2 mb-2">
-                            <label class="mb-1">{{ translate('messages.delivery_fee') }} ({{ \App\CentralLogics\Helpers::currency_symbol() }})</label>
-                            <input type="number" name="delivery_fee" class="form-control" min="0" max="999" step="0.001" required value="{{ number_format((float) $item->delivery_fee, (int) (config('round_up_to_digit') ?: 3), '.', '') }}">
-                        </div>
+                        @if ($item->delivery_type === 'delivery')
+                            <div class="col-md-3 mb-2">
+                                <label class="mb-1">Zone</label>
+                                <select name="zone_id" class="form-control cc-move-zone" required data-selected="{{ $item->zone_id }}"></select>
+                            </div>
+                            <div class="col-md-2 mb-2">
+                                <label class="mb-1">{{ translate('messages.delivery_fee') }} ({{ \App\CentralLogics\Helpers::currency_symbol() }})</label>
+                                <input type="number" name="delivery_fee" class="form-control" min="0" max="999" step="0.001" required value="{{ number_format((float) $item->delivery_fee, (int) (config('round_up_to_digit') ?: 3), '.', '') }}">
+                            </div>
+                        @endif
                         <div class="col-md-3 mb-2">
                             <button type="submit" class="btn btn--primary btn-block">Move</button>
                         </div>

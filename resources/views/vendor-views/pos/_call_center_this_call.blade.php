@@ -60,24 +60,6 @@
                 </div>
             </div>
             <div class="form-group">
-                <label for="cc_address">{{ translate('messages.address') }}</label>
-                @if ($callCenterMapKey)
-                    <small class="text-muted d-block mb-1">Optional. Drop a pin on the map to fill this in.</small>
-                @endif
-                <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500" required>{{ old('address') }}</textarea>
-            </div>
-
-            @if ($callCenterMapKey)
-                <div class="form-group">
-                    <label for="pac-input">Location</label>
-                    <div id="call-center-map" style="height: 180px;" class="rounded border"></div>
-                    <input id="pac-input" class="form-control mt-1" type="text" placeholder="{{ translate('messages.search_here') }}">
-                </div>
-            @endif
-            <input type="hidden" name="latitude" id="cc_latitude" value="{{ old('latitude') }}">
-            <input type="hidden" name="longitude" id="cc_longitude" value="{{ old('longitude') }}">
-
-            <div class="form-group">
                 <label for="restaurant_id">Branch</label>
                 <select name="restaurant_id" id="restaurant_id" class="form-control" required>
                     <option value="">Select branch</option>
@@ -88,16 +70,35 @@
                     @endforeach
                 </select>
             </div>
-            <div class="form-group">
-                <label for="zone_id">Zone</label>
-                <select name="zone_id" id="zone_id" class="form-control" required data-selected="{{ old('zone_id') }}">
-                    <option value="">Select a branch first</option>
-                </select>
-            </div>
-            <div class="alert alert-soft-info" id="customer-eta">Choose a zone to see the time.</div>
-            <div class="form-group mb-2">
-                <label for="cc_delivery_fee">{{ translate('messages.delivery_fee') }} ({{ \App\CentralLogics\Helpers::currency_symbol() }})</label>
-                <input type="number" name="delivery_fee" id="cc_delivery_fee" class="form-control" min="0" max="999" step="0.001" required value="{{ old('delivery_fee', number_format(0, (int) (config('round_up_to_digit') ?: 3), '.', '')) }}">
+            <div class="alert alert-soft-info" id="customer-eta">Choose a branch to see the time.</div>
+            @php($showDeliveryFields = old('delivery_type') === 'delivery')
+            <div id="delivery-fields" style="{{ $showDeliveryFields ? '' : 'display:none' }}">
+                <div class="form-group">
+                    <label for="cc_address">{{ translate('messages.address') }}</label>
+                    @if ($callCenterMapKey)
+                        <small class="text-muted d-block mb-1">Optional. Drop a pin on the map to fill this in.</small>
+                    @endif
+                    <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500" {{ $showDeliveryFields ? 'required' : '' }}>{{ old('address') }}</textarea>
+                </div>
+                @if ($callCenterMapKey)
+                    <div class="form-group">
+                        <label for="pac-input">Location</label>
+                        <div id="call-center-map" style="height: 180px;" class="rounded border"></div>
+                        <input id="pac-input" class="form-control mt-1" type="text" placeholder="{{ translate('messages.search_here') }}">
+                    </div>
+                @endif
+                <input type="hidden" name="latitude" id="cc_latitude" value="{{ old('latitude') }}">
+                <input type="hidden" name="longitude" id="cc_longitude" value="{{ old('longitude') }}">
+                <div class="form-group">
+                    <label for="zone_id">Zone</label>
+                    <select name="zone_id" id="zone_id" class="form-control" data-selected="{{ old('zone_id') }}" {{ $showDeliveryFields ? 'required' : '' }}>
+                        <option value="">Select a branch first</option>
+                    </select>
+                </div>
+                <div class="form-group mb-2">
+                    <label for="cc_delivery_fee">{{ translate('messages.delivery_fee') }} ({{ \App\CentralLogics\Helpers::currency_symbol() }})</label>
+                    <input type="number" name="delivery_fee" id="cc_delivery_fee" class="form-control" min="0" max="999" step="0.001" {{ $showDeliveryFields ? 'required' : '' }} value="{{ old('delivery_fee', number_format(0, (int) (config('round_up_to_digit') ?: 3), '.', '')) }}">
+                </div>
             </div>
         </div>
         <div class="modal-footer flex-shrink-0">
@@ -229,37 +230,68 @@
             };
         }
 
+        function orderType(form) {
+            if (!form) return 'delivery';
+            const typeField = form.querySelector('input[name="delivery_type"]:checked');
+            if (typeField) return typeField.value;
+            if (form.id === 'request-form') return '';
+            return form.dataset.deliveryType || 'delivery';
+        }
+
         function showEta(select, target) {
-            if (!select || !target) return null;
+            if (!target) return null;
+            const form = select ? select.form : document.getElementById('request-form');
+            const type = orderType(form);
+            const branchField = form ? form.querySelector('[name="restaurant_id"]') : null;
+            if (!branchField || !branchField.value) {
+                target.textContent = 'Choose a branch to see the time.';
+                return null;
+            }
+            if (type !== 'delivery') {
+                const quote = quoteFor(branchField.value, 0, type, '');
+                let text = 'Tell the customer: ' + quote.eta + ' minutes. ' + quote.kitchen + ' minutes in the kitchen';
+                if (quote.ahead > 0) {
+                    text += ' (' + quote.ahead + (quote.ahead === 1 ? ' order' : ' orders') + ' ahead)';
+                }
+                text += '.';
+                target.textContent = text;
+                return quote.eta;
+            }
+            if (!select) return null;
             const minutes = select.options[select.selectedIndex] ? select.options[select.selectedIndex].dataset.minutes : '';
             if (minutes === undefined || minutes === '') {
                 target.textContent = 'Choose a zone to see the time.';
                 return null;
             }
-            const form = select.form;
-            const branchField = form ? form.querySelector('[name="restaurant_id"]') : null;
-            const typeField = form ? form.querySelector('input[name="delivery_type"]:checked') : null;
-            const type = typeField ? typeField.value : (form && form.dataset.deliveryType ? form.dataset.deliveryType : 'delivery');
-            const quote = quoteFor(branchField ? branchField.value : '', Number(minutes || 0), type, select.value);
+            const quote = quoteFor(branchField.value, Number(minutes || 0), type, select.value);
             let text = 'Tell the customer: ' + quote.eta + ' minutes. ' + quote.kitchen + ' minutes in the kitchen';
             if (quote.ahead > 0) {
                 text += ' (' + quote.ahead + (quote.ahead === 1 ? ' order' : ' orders') + ' ahead)';
             }
-            if (type === 'delivery') {
-                if (quote.shared > 0) {
-                    text += '. The driver takes this with ' + quote.shared + (quote.shared === 1 ? ' other order' : ' other orders') + ' in the same zone';
-                }
-                if (quote.driverWait > 0) {
-                    text += ', ' + quote.driverWait + ' minutes until the driver is free';
-                }
-                text += ', ' + quote.drive + ' minutes to the zone and ' + (HANDOVER * quote.handovers) + ' minutes to hand over';
-                if (!quote.onDuty) {
-                    text += '. No driver is on duty';
-                }
+            if (quote.shared > 0) {
+                text += '. The driver takes this with ' + quote.shared + (quote.shared === 1 ? ' other order' : ' other orders') + ' in the same zone';
+            }
+            if (quote.driverWait > 0) {
+                text += ', ' + quote.driverWait + ' minutes until the driver is free';
+            }
+            text += ', ' + quote.drive + ' minutes to the zone and ' + (HANDOVER * quote.handovers) + ' minutes to hand over';
+            if (!quote.onDuty) {
+                text += '. No driver is on duty';
             }
             text += '.';
             target.textContent = text;
             return quote.eta;
+        }
+
+        function syncDeliveryFields() {
+            const delivery = orderType(document.getElementById('request-form')) === 'delivery';
+            const box = document.getElementById('delivery-fields');
+            if (box) box.style.display = delivery ? '' : 'none';
+            ['cc_address', 'zone_id', 'cc_delivery_fee'].forEach(function (id) {
+                const field = document.getElementById(id);
+                if (field) field.required = delivery;
+            });
+            showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
         }
 
         function saveDraft() {
@@ -321,8 +353,10 @@
             root.querySelectorAll('.cc-move').forEach(function (form) {
                 const branch = form.querySelector('.cc-move-branch');
                 const zone = form.querySelector('.cc-move-zone');
-                fillZones(zone, branch.value, zone.getAttribute('data-selected'));
-                showEta(zone, form.querySelector('.cc-move-eta'));
+                if (zone) {
+                    fillZones(zone, branch.value, zone.getAttribute('data-selected'));
+                }
+                showEta(zone || branch, form.querySelector('.cc-move-eta'));
             });
         }
 
@@ -336,7 +370,7 @@
             if (phone) parts.push(phone);
             if (branch) parts.push(branch);
             if (zone) parts.push(zone);
-            $('#this-call-summary').text(parts.length ? parts.join(' · ') : 'Add phone, address, and branch');
+            $('#this-call-summary').text(parts.length ? parts.join(' · ') : 'Add phone and branch');
         }
 
         window.fillCallFromPosCustomer = function (customer) {
@@ -364,7 +398,7 @@
         const draft = readDraft();
         restoreDraft(draft);
         fillZones(document.getElementById('zone_id'), $('#restaurant_id').val(), $('#zone_id').data('selected') || draft.zone_id || '');
-        showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
+        syncDeliveryFields();
         updateCallSummary();
 
         @if ($callOpen)
@@ -381,7 +415,8 @@
             saveDraft();
         });
         $('#request-form').on('change', 'input[name="delivery_type"]', function () {
-            showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
+            syncDeliveryFields();
+            saveDraft();
         });
         $('#request-form').on('keydown', 'input', function (event) {
             if (event.key === 'Enter') event.preventDefault();
@@ -470,16 +505,17 @@
 
         $(document).on('change', '.cc-move-branch', function () {
             const form = this.form;
-            fillZones(form.querySelector('.cc-move-zone'), this.value, '');
-            showEta(form.querySelector('.cc-move-zone'), form.querySelector('.cc-move-eta'));
+            const zone = form.querySelector('.cc-move-zone');
+            if (zone) fillZones(zone, this.value, '');
+            showEta(zone || this, form.querySelector('.cc-move-eta'));
         });
         $(document).on('change', '.cc-move-zone', function () {
             showEta(this, this.form.querySelector('.cc-move-eta'));
         });
         $(document).on('submit', '.cc-move', function (event) {
             const zone = this.querySelector('.cc-move-zone');
-            const told = showEta(zone, this.querySelector('.cc-move-eta'));
-            if (!told && told !== 0) {
+            const told = showEta(zone || this.querySelector('.cc-move-branch'), this.querySelector('.cc-move-eta'));
+            if (zone && !told && told !== 0) {
                 event.preventDefault();
                 toastr.error('Choose a zone for that branch.');
                 return;

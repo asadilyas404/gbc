@@ -41,6 +41,11 @@ class CallCenter
         return Helpers::employee_module_permission_check('call_center');
     }
 
+    public static function branchSyncsToLive(): bool
+    {
+        return trim((string) config('services.live_server.url')) !== '';
+    }
+
     public static function canSeeBranchInbox(): bool
     {
         if (!self::enabled() || self::isAgent()) {

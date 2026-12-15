@@ -53,7 +53,17 @@
         @endif
     </div>
     <div class="text-right ml-3">
-        @if (!$order->driver_picked_at)
+        @if (!($canAct ?? true))
+            @if ($order->driver_handed_at)
+                <span class="badge badge-soft-success">Handed over</span>
+            @elseif ($order->driver_picked_at)
+                <span class="badge badge-soft-warning">Picked up</span>
+            @elseif ($order->kitchen_status === 'ready' || $order->order_status === 'ready')
+                <span class="badge badge-soft-info">Ready</span>
+            @else
+                <span class="badge badge-soft-warning">Cooking</span>
+            @endif
+        @elseif (!$order->driver_picked_at)
             @if ($order->kitchen_status === 'ready' || $order->order_status === 'ready')
                 <form method="post" action="{{ route('vendor.driver.pick-up', $order->id) }}" onsubmit="return confirm('Pick up this order?')">
                     @csrf

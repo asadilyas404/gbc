@@ -81,6 +81,7 @@ class CallRequestController extends Controller
                 'accepted_at' => now(),
                 'reject_reason' => null,
                 'rejected_at' => null,
+                'is_pushed' => 'Y',
                 'updated_at' => now(),
             ]);
 
@@ -138,6 +139,7 @@ class CallRequestController extends Controller
                 'status' => 'pending',
                 'accepted_at' => null,
                 'order_id' => null,
+                'is_pushed' => 'Y',
                 'updated_at' => now(),
             ]);
 
@@ -162,6 +164,7 @@ class CallRequestController extends Controller
             'order_id' => $orderId,
             'reject_reason' => null,
             'rejected_at' => null,
+            'is_pushed' => 'N',
             'updated_at' => now(),
         ]);
 
@@ -190,6 +193,7 @@ class CallRequestController extends Controller
             'rejected_at' => now(),
             'reject_reason' => $data['reject_reason'],
             'accepted_at' => null,
+            'is_pushed' => 'N',
         ]);
 
         CallCenter::notifyBranch((int) Helpers::get_restaurant_id());

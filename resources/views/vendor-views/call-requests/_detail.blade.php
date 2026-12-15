@@ -42,22 +42,28 @@
                         {{ translate('Delivery') }}
                     @endif
                 </div>
-                <div class="cr-secondary">{{ $item->address }}</div>
-                @if ($item->latitude && $item->longitude)
-                    <div class="cr-meta mt-1">Map pin: {{ $item->latitude }}, {{ $item->longitude }}</div>
+                @if ($item->delivery_type === 'delivery')
+                    <div class="cr-secondary">{{ $item->address }}</div>
+                    @if ($item->latitude && $item->longitude)
+                        <div class="cr-meta mt-1">Map pin: {{ $item->latitude }}, {{ $item->longitude }}</div>
+                    @endif
                 @endif
                 <div class="cr-secondary mt-2">{{ optional($item->branch)->branch_name }}</div>
-                <div class="cr-meta">Zone: {{ $item->zone_name }}</div>
+                @if ($item->delivery_type === 'delivery')
+                    <div class="cr-meta">Zone: {{ $item->zone_name }}</div>
+                @endif
                 <div class="cr-eta">Quoted time: <span>{{ (int) $item->customer_eta_minutes }} minutes</span></div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="cr-panel">
                 <div class="cr-label">Payment</div>
-                <div class="d-flex justify-content-between cr-amount-row">
-                    <span>{{ translate('messages.delivery_fee') }}</span>
-                    <span>{{ \App\CentralLogics\Helpers::format_currency($item->delivery_fee) }}</span>
-                </div>
+                @if ($item->delivery_type === 'delivery')
+                    <div class="d-flex justify-content-between cr-amount-row">
+                        <span>{{ translate('messages.delivery_fee') }}</span>
+                        <span>{{ \App\CentralLogics\Helpers::format_currency($item->delivery_fee) }}</span>
+                    </div>
+                @endif
                 <div class="d-flex justify-content-between mt-2 cr-amount-total">
                     <span>Amount to collect</span>
                     <span>{{ \App\CentralLogics\Helpers::format_currency($collect) }}</span>

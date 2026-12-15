@@ -48,6 +48,7 @@ class Order extends Model
         'driver_employee_id' => 'integer',
         'driver_picked_at' => 'datetime',
         'driver_handed_at' => 'datetime',
+        'driver_assigned_at' => 'datetime',
         'printed' => 'boolean',
         'session_id' => 'string',
         'partner_id',

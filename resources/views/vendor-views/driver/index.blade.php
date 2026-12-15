@@ -17,18 +17,24 @@
                     @else
                         <span class="badge badge-soft-secondary mr-2">Off duty</span>
                     @endif
-                    <form method="post" action="{{ route('vendor.driver.availability') }}">
-                        @csrf
-                        <input type="hidden" name="available" value="{{ $available ? 0 : 1 }}">
-                        <button type="submit" class="btn {{ $available ? 'btn-outline-secondary' : 'btn--primary' }}">
-                            {{ $available ? 'Go off duty' : 'I am available' }}
-                        </button>
-                    </form>
+                    @if ($canAct)
+                        <form method="post" action="{{ route('vendor.driver.availability') }}">
+                            @csrf
+                            <input type="hidden" name="available" value="{{ $available ? 0 : 1 }}">
+                            <button type="submit" class="btn {{ $available ? 'btn-outline-secondary' : 'btn--primary' }}">
+                                {{ $available ? 'Go off duty' : 'I am available' }}
+                            </button>
+                        </form>
+                    @endif
                 </div>
             </div>
         </div>
 
-        @if ($canReturn)
+        @if (!$canAct)
+            <p class="text-muted">Driver updates are made on the live site. This branch shows the synced status.</p>
+        @endif
+
+        @if ($canAct && $canReturn)
             <form method="post" action="{{ route('vendor.driver.back') }}" class="mb-3" onsubmit="return confirm('Mark yourself back at the branch?')">
                 @csrf
                 <button type="submit" class="btn btn-outline-primary">Back at branch</button>

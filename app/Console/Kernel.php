@@ -6,6 +6,7 @@ use App\Jobs\SyncBranchesRestaurantsJob;
 use App\Jobs\SyncCustomersJob;
 use App\Jobs\SyncEmployeesJob;
 use App\Jobs\SyncFoodJob;
+use App\Jobs\SyncCallCenterJob;
 use App\Jobs\SyncOrdersJob;
 use App\Jobs\SyncWhatsappLogJob;
 use Illuminate\Console\Scheduling\Schedule;
@@ -31,6 +32,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         $schedule->job(new SyncOrdersJob)->everyMinute()->withoutOverlapping();
+        $schedule->job(new SyncCallCenterJob)->everyMinute()->withoutOverlapping();
         $schedule->job(new SyncBranchesRestaurantsJob)->everyTwoHours();
         $schedule->job(new SyncEmployeesJob)->everyFourHours();
         $schedule->job(new SyncFoodJob)->hourly();

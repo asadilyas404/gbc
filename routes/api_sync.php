@@ -32,6 +32,13 @@ Route::middleware('validate.api.token')->group(function () {
     Route::post('/employees-users/update-password', [\App\Http\Controllers\Api\EmployeeUserSyncController::class, 'updatePassword']);
     Route::post('/upload-order-pdf', [\App\Services\UploadPdfService::class, 'upload']);
 
+    Route::get('/call-requests/get-data', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'getRequests']);
+    Route::post('/call-requests/update-sync-state', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'updateRequestCursor']);
+    Route::post('/call-requests/push-outcome', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'pushOutcome']);
+    Route::get('/driver-status/get-data', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'getDriverStatus']);
+    Route::post('/driver-status/update-sync-state', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'updateDriverCursor']);
+    Route::post('/driver-logs/push', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'pushDriverLogs']);
+
     Route::get('/whatsapp-logs/send-data', [\App\Http\Controllers\Api\WhatsappLogsSyncController::class, 'sendData']);
     Route::post('/whatsapp-logs/sync-bulk', [\App\Http\Controllers\Api\WhatsappLogsSyncController::class, 'syncBulk']);
     Route::post('/whatsapp-logs/update-sync-state', [\App\Http\Controllers\Api\WhatsappLogsSyncController::class, 'updateSyncState']);

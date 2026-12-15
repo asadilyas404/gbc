@@ -33,12 +33,14 @@ class DriverController extends Controller
             'available' => $duty && strtoupper(trim((string) $duty->available)) === 'Y',
             'busy' => $openTrip->isNotEmpty(),
             'canReturn' => $canReturn,
+            'canAct' => !CallCenter::branchSyncsToLive(),
         ]);
     }
 
     public function availability(Request $request)
     {
         $this->assertDriver();
+        $this->assertLiveDesk();
         DriverDesk::setAvailability(
             (int) auth('vendor_employee')->id(),
             (int) Helpers::get_restaurant_id(),
@@ -87,6 +89,7 @@ class DriverController extends Controller
     public function pickUp($id)
     {
         $this->assertDriver();
+        $this->assertLiveDesk();
         $order = $this->branchOrder($id);
         $message = DriverDesk::pickUp($order, (int) auth('vendor_employee')->id());
         if ($message !== '') {
@@ -101,6 +104,7 @@ class DriverController extends Controller
     public function handOver($id)
     {
         $this->assertDriver();
+        $this->assertLiveDesk();
         $order = $this->branchOrder($id);
         $message = DriverDesk::handOver($order, (int) auth('vendor_employee')->id());
         if ($message !== '') {
@@ -115,6 +119,7 @@ class DriverController extends Controller
     public function back()
     {
         $this->assertDriver();
+        $this->assertLiveDesk();
         $message = DriverDesk::back((int) auth('vendor_employee')->id(), (int) Helpers::get_restaurant_id());
         if ($message !== '') {
             Toastr::error($message);
@@ -128,6 +133,13 @@ class DriverController extends Controller
     private function assertDriver(): void
     {
         if (!DriverDesk::isDriver()) {
+            abort(403);
+        }
+    }
+
+    private function assertLiveDesk(): void
+    {
+        if (CallCenter::branchSyncsToLive()) {
             abort(403);
         }
     }

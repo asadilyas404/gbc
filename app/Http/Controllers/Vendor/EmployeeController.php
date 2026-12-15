@@ -65,7 +65,7 @@ class EmployeeController extends Controller
         $vendor->password = bcrypt($request->password);
         $vendor->vendor_id = Helpers::get_vendor_id();
         $vendor->restaurant_id = $restaurantId;
-        $vendor->branch_id = $restaurantId;
+        $vendor->branch_id = config('constants.branch_id') ?: $restaurantId;
         $vendor->business_id = 1;
         $vendor->company_id = 1;
         $vendor->status = 1;
@@ -149,7 +149,7 @@ class EmployeeController extends Controller
         $e->employee_role_id = $request->role_id;
         $e->vendor_id = Helpers::get_vendor_id();
         $e->restaurant_id = $restaurantId;
-        $e->branch_id = $restaurantId;
+        $e->branch_id = config('constants.branch_id') ?: $restaurantId;
         $e->password = $pass;
         if ($request->hasFile('image')) {
             $e->image_url = Helpers::update('vendor/', $e->image_url, 'png', $request->file('image'));

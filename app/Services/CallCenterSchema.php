@@ -91,6 +91,10 @@ class CallCenterSchema
             DB::statement('ALTER TABLE order_requests ADD (driver_trip NUMBER NULL)');
         }
 
+        if ($this->tableExists('order_requests') && !$this->columnExists('order_requests', 'is_pushed')) {
+            DB::statement("ALTER TABLE order_requests ADD (is_pushed CHAR(1) DEFAULT 'N')");
+        }
+
         if (!$this->tableExists('order_request_details')) {
             DB::statement("
                 CREATE TABLE order_request_details (
@@ -122,6 +126,9 @@ class CallCenterSchema
         }
         if (!$this->columnExists('orders', 'driver_handed_at')) {
             DB::statement('ALTER TABLE orders ADD (driver_handed_at TIMESTAMP NULL)');
+        }
+        if (!$this->columnExists('orders', 'driver_assigned_at')) {
+            DB::statement('ALTER TABLE orders ADD (driver_assigned_at TIMESTAMP NULL)');
         }
 
         if (!$this->tableExists('driver_availability')) {
@@ -161,6 +168,10 @@ class CallCenterSchema
                     created_at TIMESTAMP NULL
                 )
             ");
+        }
+
+        if ($this->tableExists('driver_order_logs') && !$this->columnExists('driver_order_logs', 'is_pushed')) {
+            DB::statement("ALTER TABLE driver_order_logs ADD (is_pushed CHAR(1) DEFAULT 'N')");
         }
 
         $now = now();

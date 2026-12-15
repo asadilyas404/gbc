@@ -100,9 +100,9 @@
                                                 {{ translate('Delivery') }}
                                             @endif
                                         </td>
-                                        <td>{{ $item->zone_name }}</td>
+                                        <td>{{ $item->delivery_type === 'delivery' ? $item->zone_name : '—' }}</td>
                                         <td>{{ (int) $item->customer_eta_minutes }} min</td>
-                                        <td class="text-right">{{ \App\CentralLogics\Helpers::format_currency($item->delivery_fee) }}</td>
+                                        <td class="text-right">{{ $item->delivery_type === 'delivery' ? \App\CentralLogics\Helpers::format_currency($item->delivery_fee) : '—' }}</td>
                                         <td class="text-right">{{ $item->details->count() }}</td>
                                     </tr>
                                 @endforeach

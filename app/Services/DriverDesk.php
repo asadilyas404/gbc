@@ -120,6 +120,8 @@ class DriverDesk
 
         $previous = $order->driver_employee_id ? (int) $order->driver_employee_id : null;
         $order->driver_employee_id = $driverId;
+        $order->driver_assigned_at = now();
+        $order->is_pushed = 'N';
         $order->save();
         self::logOrder($order->id, $restaurantId, $driverId, $previous, $actorId, $previous ? 'reassigned' : 'assigned');
 
@@ -353,6 +355,7 @@ class DriverDesk
             'previous_driver_employee_id' => $previousDriverId,
             'actor_id' => $actorId,
             'action' => $action,
+            'is_pushed' => in_array($action, ['assigned', 'reassigned'], true) ? 'N' : 'Y',
             'created_at' => now(),
         ]);
     }

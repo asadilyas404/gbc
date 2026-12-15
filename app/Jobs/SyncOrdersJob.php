@@ -209,7 +209,12 @@ class SyncOrdersJob implements ShouldQueue
             $key = (string) $order->id;
             $orderPayload = (array) $order;
             unset($orderPayload['rn'], $orderPayload['RN']);
-            unset($orderPayload['call_center_order'], $orderPayload['CALL_CENTER_ORDER']);
+            unset(
+                $orderPayload['driver_picked_at'],
+                $orderPayload['DRIVER_PICKED_AT'],
+                $orderPayload['driver_handed_at'],
+                $orderPayload['DRIVER_HANDED_AT']
+            );
 
             return [
                 'order' => $orderPayload,

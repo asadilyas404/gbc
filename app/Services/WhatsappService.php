@@ -139,7 +139,23 @@ class WhatsappService
         // Direct PHP cURL works as the nginx user with IPv4, while the
         // current Guzzle transport still follows the failing resolver path.
         $curl = curl_init($url);
+        if ($curl === false) {
+            Log::error('WhatsApp message cURL initialization failed', [
+                'message_type' => $messageType,
+                'php_version' => PHP_VERSION,
+                'curl_extension' => extension_loaded('curl'),
+            ]);
+
+            throw new \RuntimeException('WhatsApp ' . $messageType . ' cURL initialization failed.');
+        }
+
         $encodedPayload = json_encode($payload);
+        if ($encodedPayload === false) {
+            throw new \RuntimeException(
+                'WhatsApp ' . $messageType . ' payload encoding failed: ' . json_last_error_msg()
+            );
+        }
+
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
@@ -172,6 +188,15 @@ class WhatsappService
                 'curl_errno' => $curlErrorNumber,
                 'curl_error' => $curlError,
                 'message_type' => $messageType,
+                'php_version' => PHP_VERSION,
+                'curl_version' => function_exists('curl_version')
+                    ? (curl_version()['version'] ?? null)
+                    : null,
+                'endpoint' => preg_replace(
+                    '#^https://graph\.facebook\.com/[^/]+/[^/]+#',
+                    'https://graph.facebook.com/{api-version}/{phone-number-id}',
+                    $url
+                ),
             ]);
 
             throw new \RuntimeException('WhatsApp ' . $messageType . ' cURL error ' . $curlErrorNumber . ': ' . $curlError);

@@ -59,6 +59,46 @@ class WhatsappService
 
     public function sendSavedLocationsListMessage(string $to, $locations, string $locale = 'en'): array
     {
+        $rows = [];
+        foreach ($locations as $location) {
+            $rows[] = [
+                'id' => 'saved_location:' . $location->id,
+                'title' => $this->truncateText($location->label ?: 'Other / أخرى', 24),
+                'description' => $this->truncateText($location->address ?: 'Saved address / العنوان المحفوظ', 72),
+            ];
+        }
+        $rows[] = [
+            'id' => 'select_on_map',
+            'title' => 'Other / أخرى',
+            'description' => 'Choose a new location / اختيار موقع جديد',
+        ];
+
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => $this->formatPhoneNumber($to),
+                'type' => 'interactive',
+                'interactive' => [
+                    'type' => 'list',
+                    'body' => [
+                        'text' => 'يرجى اختيار موقع التوصيل.' . "\n"
+                            . 'Please select your delivery location.',
+                    ],
+                    'action' => [
+                        'button' => 'اختيار الموقع / Choose location',
+                        'sections' => [[
+                            'title' => 'المواقع المحفوظة / Saved locations',
+                            'rows' => array_slice($rows, 0, 10),
+                        ]],
+                    ],
+                ],
+            ],
+            'saved locations list'
+        );
+
+        // Kept below for reference; the bilingual payload above is used.
         $isArabic = strtolower(substr($locale, 0, 2)) === 'ar';
         $rows = [];
 
@@ -105,6 +145,26 @@ class WhatsappService
 
     public function sendNativeLocationRequestMessage(string $to, string $locale = 'en'): array
     {
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => $this->formatPhoneNumber($to),
+                'type' => 'interactive',
+                'interactive' => [
+                    'type' => 'location_request_message',
+                    'body' => [
+                        'text' => 'يرجى الضغط على إرسال الموقع لمشاركة موقع التوصيل.' . "\n"
+                            . 'Please tap Send location to share your delivery location.',
+                    ],
+                    'action' => ['name' => 'send_location'],
+                ],
+            ],
+            'native location request'
+        );
+
+        // Kept below for reference; the bilingual payload above is used.
         $isArabic = strtolower(substr($locale, 0, 2)) === 'ar';
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -126,6 +186,28 @@ class WhatsappService
             "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
             $payload,
             'native location request'
+        );
+    }
+
+    public function sendLocationReceivedConfirmationMessage(string $to): array
+    {
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $this->formatPhoneNumber($to),
+            'type' => 'text',
+            'text' => [
+                'preview_url' => false,
+                'body' => 'تم تسجيل موقع التوصيل بنجاح، شكرًا لك.'
+                    . "\n"
+                    . 'Your delivery location has been recorded successfully. Thank you.',
+            ],
+        ];
+
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            $payload,
+            'location received confirmation'
         );
     }
 

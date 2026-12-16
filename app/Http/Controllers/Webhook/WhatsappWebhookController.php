@@ -168,10 +168,10 @@ class WhatsappWebhookController extends Controller
                     ->first();
 
                 if ($savedLocation) {
-                    $this->applySavedLocation($locationRequest, $savedLocation, $providerMessageId);
+                    $this->applySavedLocation($locationRequest, $savedLocation, $providerMessageId, $whatsapp);
                 }
             } elseif ($message['type'] === 'location' && isset($message['location']['latitude'], $message['location']['longitude'])) {
-                $this->applyIncomingLocation($locationRequest, $message['location'], $providerMessageId);
+                $this->applyIncomingLocation($locationRequest, $message['location'], $providerMessageId, $whatsapp);
             }
 
             $this->markProcessed($webhookMessage);
@@ -228,7 +228,12 @@ class WhatsappWebhookController extends Controller
         return '';
     }
 
-    private function applySavedLocation(CustomerLocationRequest $request, CustomerAddress $location, string $messageId): void
+    private function applySavedLocation(
+        CustomerLocationRequest $request,
+        CustomerAddress $location,
+        string $messageId,
+        WhatsappService $whatsapp
+    ): void
     {
         DB::transaction(function () use ($request, $location, $messageId) {
             $request->refresh();
@@ -257,9 +262,16 @@ class WhatsappWebhookController extends Controller
                 'location_label' => $location->label,
             ]);
         });
+
+        $this->sendLocationConfirmation($request, $whatsapp);
     }
 
-    private function applyIncomingLocation(CustomerLocationRequest $request, array $location, string $messageId): void
+    private function applyIncomingLocation(
+        CustomerLocationRequest $request,
+        array $location,
+        string $messageId,
+        WhatsappService $whatsapp
+    ): void
     {
         DB::transaction(function () use ($request, $location, $messageId) {
             $request->refresh();
@@ -291,6 +303,20 @@ class WhatsappWebhookController extends Controller
                 'location_label' => $locationLabel,
             ]);
         });
+
+        $this->sendLocationConfirmation($request, $whatsapp);
+    }
+
+    private function sendLocationConfirmation(CustomerLocationRequest $request, WhatsappService $whatsapp): void
+    {
+        try {
+            $whatsapp->sendLocationReceivedConfirmationMessage($request->phone_e164);
+        } catch (\Throwable $exception) {
+            Log::warning('WhatsApp location confirmation could not be sent', [
+                'location_request_id' => (string) $request->id,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function saveIncomingCustomerLocation(CustomerLocationRequest $request, array $location): CustomerAddress

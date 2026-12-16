@@ -57,8 +57,52 @@ class WhatsappService
         return $this->postMessagePayload($url, $payload, 'location request');
     }
 
+    private function sendBilingualSavedLocationsListMessage(string $to, $locations): array
+    {
+        $rows = [];
+        foreach ($locations as $location) {
+            $rows[] = [
+                'id' => 'saved_location:' . $location->id,
+                'title' => $this->truncateText($location->label ?: 'Other / أخرى', 24),
+                'description' => $this->truncateText($location->address ?: 'Address / عنوان', 72),
+            ];
+        }
+        $rows[] = [
+            'id' => 'select_on_map',
+            'title' => 'Other / أخرى',
+            'description' => 'New location / موقع جديد',
+        ];
+
+        return $this->postMessagePayload(
+            "https://graph.facebook.com/{$this->apiVersion}/{$this->phoneNoId}/messages",
+            [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => $this->formatPhoneNumber($to),
+                'type' => 'interactive',
+                'interactive' => [
+                    'type' => 'list',
+                    'body' => [
+                        'text' => 'يرجى اختيار موقع التوصيل.' . "\n"
+                            . 'Please select your delivery location.',
+                    ],
+                    'action' => [
+                        'button' => 'اختيار / Choose',
+                        'sections' => [[
+                            'title' => 'محفوظ / Saved',
+                            'rows' => array_slice($rows, 0, 10),
+                        ]],
+                    ],
+                ],
+            ],
+            'saved locations list'
+        );
+    }
+
     public function sendSavedLocationsListMessage(string $to, $locations, string $locale = 'en'): array
     {
+        return $this->sendBilingualSavedLocationsListMessage($to, $locations);
+
         $rows = [];
         foreach ($locations as $location) {
             $rows[] = [

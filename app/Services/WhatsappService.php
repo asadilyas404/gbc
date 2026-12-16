@@ -114,7 +114,6 @@ class WhatsappService
             'interactive' => [
                 'type' => 'location_request_message',
                 'body' => [
-                    'type' => 'text',
                     'text' => $isArabic
                         ? 'يرجى الضغط على زر إرسال الموقع لمشاركة موقع التوصيل.'
                         : 'Please tap Send location to share your delivery location.',

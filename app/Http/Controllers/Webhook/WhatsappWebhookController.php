@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Webhook;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerAddress;
 use App\Models\CustomerLocationRequest;
+use App\Models\Restaurant;
 use App\Models\WhatsappWebhookMessage;
 use App\Services\WhatsappService;
 use Carbon\Carbon;
@@ -241,12 +242,16 @@ class WhatsappWebhookController extends Controller
                 return;
             }
 
+            $savedLocation = $this->saveIncomingCustomerLocation($request, $location);
+            $locationLabel = $savedLocation->label ?: 'Other';
+
             $request->update([
                 'status' => 'received',
+                'selected_location_id' => $savedLocation->id,
                 'received_latitude' => (float) $location['latitude'],
                 'received_longitude' => (float) $location['longitude'],
                 'received_address' => $location['address'] ?? null,
-                'received_label' => $location['name'] ?? null,
+                'received_label' => $locationLabel,
                 'last_inbound_message_id' => $messageId,
             ]);
 
@@ -254,9 +259,42 @@ class WhatsappWebhookController extends Controller
                 'address' => $location['address'] ?? null,
                 'longitude' => (string) $location['longitude'],
                 'latitude' => (string) $location['latitude'],
-                'location_label' => $location['name'] ?? null,
+                'location_label' => $locationLabel,
             ]);
         });
+    }
+
+    private function saveIncomingCustomerLocation(CustomerLocationRequest $request, array $location): CustomerAddress
+    {
+        $latitude = (string) $location['latitude'];
+        $longitude = (string) $location['longitude'];
+        $phoneVariants = $this->phoneVariants($request->phone_e164);
+
+        $existing = CustomerAddress::whereIn('contact_person_number', $phoneVariants)
+            ->where('latitude', $latitude)
+            ->where('longitude', $longitude)
+            ->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $order = $request->order;
+        $zoneId = $order ? $order->zone_id : Restaurant::where('id', $request->branch_id)->value('zone_id');
+        if (!$zoneId) {
+            throw new \RuntimeException('Cannot save WhatsApp location because no zone is available.');
+        }
+
+        $savedLocation = new CustomerAddress();
+        $savedLocation->address_type = trim((string) ($location['name'] ?? '')) ?: 'Other';
+        $savedLocation->contact_person_number = $request->phone_e164;
+        $savedLocation->address = $location['address'] ?? null;
+        $savedLocation->latitude = $latitude;
+        $savedLocation->longitude = $longitude;
+        $savedLocation->zone_id = $zoneId;
+        $savedLocation->save();
+
+        return $savedLocation;
     }
 
     private function syncLocationToOrder(CustomerLocationRequest $request, array $location): void

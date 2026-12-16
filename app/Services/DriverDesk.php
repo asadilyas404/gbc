@@ -339,13 +339,13 @@ class DriverDesk
 
         $requests = OrderRequest::query()
             ->whereIn('order_id', $ids)
-            ->get(['order_id', 'driver_return_minutes', 'zone_delivery_minutes']);
+            ->get(['order_id', 'zone_id', 'driver_return_minutes', 'zone_delivery_minutes']);
         $minutes = [];
         foreach ($requests as $request) {
-            $minutes[(string) $request->order_id] = max(
-                (int) $request->driver_return_minutes,
-                (int) $request->zone_delivery_minutes
-            );
+            $minutes[(string) $request->order_id] = [
+                'zone' => $request->zone_id ? (string) $request->zone_id : ('order-' . $request->order_id),
+                'drive' => max((int) $request->driver_return_minutes, (int) $request->zone_delivery_minutes),
+            ];
         }
 
         return $minutes;
@@ -357,16 +357,22 @@ class DriverDesk
             return 0;
         }
 
-        $waiting = 0;
-        $drive = 0;
+        $returnDrive = 0;
+        $zonesLeft = [];
+        $stopsLeft = 0;
         foreach ($orders as $order) {
-            if (!$order['handed_at']) {
-                $waiting++;
+            $trip = $returnMinutes[(string) $order['id']] ?? ['zone' => 'order-' . $order['id'], 'drive' => 0];
+            $drive = (int) $trip['drive'];
+            $returnDrive = max($returnDrive, $drive);
+            if ($order['handed_at']) {
+                continue;
             }
-            $drive = max($drive, (int) ($returnMinutes[(string) $order['id']] ?? 0));
+            $stopsLeft++;
+            $zone = (string) $trip['zone'];
+            $zonesLeft[$zone] = max($zonesLeft[$zone] ?? 0, $drive);
         }
 
-        return ($waiting * CallCenter::handoverMinutes()) + $drive;
+        return array_sum($zonesLeft) + ($stopsLeft * CallCenter::handoverMinutes()) + $returnDrive;
     }
 
     private static function logOrder($orderId, int $restaurantId, ?int $driverId, ?int $previousDriverId, ?int $actorId, string $action): void

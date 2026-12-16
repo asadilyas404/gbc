@@ -49,6 +49,12 @@
             </div>
         </div>
     </div>
+    <audio id="driver-delivery-sound" preload="auto">
+        <source src="{{ asset('sounds/notification.wav') }}" type="audio/wav">
+    </audio>
+    <div id="driver-sound-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#f57c00;color:#fff;text-align:center;padding:12px 20px;font-weight:600;cursor:pointer;">
+        Click here to enable delivery sounds
+    </div>
     <style>
         .driver-order-new { background: #fff7ed; border-radius: 0.5rem; }
     </style>
@@ -58,29 +64,76 @@
 <script>
     (function () {
         const feedUrl = @json(route('vendor.driver.feed'));
-        const soundUrl = @json(asset('sounds/notification.wav'));
         const canAct = @json($canAct);
         const box = document.getElementById('driver-orders');
-        const sound = new Audio(soundUrl);
+        const sound = document.getElementById('driver-delivery-sound');
+        const soundBar = document.getElementById('driver-sound-bar');
         let stamp = box.getAttribute('data-stamp') || '';
-        let ids = (box.getAttribute('data-ids') || '').split(',').filter(Boolean);
         let loading = false;
+        let audioUnlocked = false;
+        let pendingRing = false;
 
-        document.addEventListener('click', function unlock() {
-            sound.play().then(function () {
-                sound.pause();
-                sound.currentTime = 0;
-            }).catch(function () {});
-            document.removeEventListener('click', unlock);
-        }, { once: true });
-
-        function ring() {
-            sound.currentTime = 0;
-            const played = sound.play();
-            if (played && typeof played.catch === 'function') {
-                played.catch(function () {});
+        function soundSaved() {
+            try {
+                const pref = JSON.parse(localStorage.getItem('restaurantOrderSoundPermission') || 'null');
+                return !!(pref && pref.enabled === true && pref.expiresAt > Date.now());
+            } catch (error) {
+                return false;
             }
         }
+
+        function saveSound() {
+            try {
+                localStorage.setItem('restaurantOrderSoundPermission', JSON.stringify({
+                    enabled: true,
+                    expiresAt: Date.now() + (30 * 24 * 60 * 60 * 1000)
+                }));
+            } catch (error) {}
+        }
+
+        function showSoundBar() {
+            if (soundBar) soundBar.style.display = 'block';
+        }
+
+        function hideSoundBar() {
+            if (soundBar) soundBar.style.display = 'none';
+        }
+
+        function ring() {
+            if (!sound) return;
+            if (!audioUnlocked && !soundSaved()) {
+                pendingRing = true;
+                showSoundBar();
+                return;
+            }
+            sound.muted = false;
+            sound.volume = 1;
+            try { sound.currentTime = 0; } catch (error) {}
+            const played = sound.play();
+            if (played && typeof played.then === 'function') {
+                played.then(function () {
+                    audioUnlocked = true;
+                    pendingRing = false;
+                    hideSoundBar();
+                }).catch(function () {
+                    pendingRing = true;
+                    showSoundBar();
+                });
+            }
+        }
+
+        function unlockSound() {
+            if (audioUnlocked) return;
+            audioUnlocked = true;
+            saveSound();
+            hideSoundBar();
+            ring();
+        }
+
+        if (soundBar) soundBar.addEventListener('click', unlockSound);
+        document.addEventListener('pointerdown', function () {
+            if (pendingRing) unlockSound();
+        }, true);
 
         function applyDuty(data) {
             const badge = document.getElementById('driver-duty-badge');
@@ -102,24 +155,35 @@
             if (loading) return;
             loading = true;
             $.get(feedUrl).done(function (data) {
-                const nextIds = (data.ids || []).map(String);
-                if ((data.stamp || '') === stamp) {
+                const nextStamp = data.stamp || '';
+                if (nextStamp === stamp) {
                     applyDuty(data);
                     return;
                 }
-                const known = {};
-                ids.forEach(function (id) { known[id] = true; });
-                const arrived = nextIds.filter(function (id) { return !known[id]; });
-                box.innerHTML = data.html || '';
-                arrived.forEach(function (id) {
-                    const row = box.querySelector('[data-order-id="' + id + '"]');
-                    if (row) row.classList.add('driver-order-new');
+                const previous = {};
+                const next = {};
+                stamp.split(',').filter(Boolean).forEach(function (part) {
+                    previous[part.split('|')[0]] = part;
                 });
-                if (arrived.length) ring();
-                stamp = data.stamp || '';
-                ids = nextIds;
+                nextStamp.split(',').filter(Boolean).forEach(function (part) {
+                    next[part.split('|')[0]] = part;
+                });
+                box.innerHTML = data.html || '';
+                let shouldRing = false;
+                Object.keys(next).forEach(function (id) {
+                    if (previous[id] !== next[id]) {
+                        shouldRing = true;
+                        const row = box.querySelector('[data-order-id="' + id + '"]');
+                        if (row) row.classList.add('driver-order-new');
+                    }
+                });
+                Object.keys(previous).forEach(function (id) {
+                    if (!next[id]) shouldRing = true;
+                });
+                if (shouldRing) ring();
+                stamp = nextStamp;
                 box.setAttribute('data-stamp', stamp);
-                box.setAttribute('data-ids', ids.join(','));
+                box.setAttribute('data-ids', (data.ids || []).join(','));
                 applyDuty(data);
             }).always(function () {
                 loading = false;

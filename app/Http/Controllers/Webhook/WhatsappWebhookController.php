@@ -176,7 +176,15 @@ class WhatsappWebhookController extends Controller
         }
 
         if ($message['type'] === 'button') {
-            return (string) ($message['button']['payload'] ?? $message['button']['text'] ?? '');
+            $action = trim((string) ($message['button']['payload'] ?? $message['button']['text'] ?? ''));
+            $normalized = strtolower($action);
+
+            return [
+                'saved locations' => 'saved_locations',
+                'saved_location' => 'saved_locations',
+                'select on map' => 'select_on_map',
+                'select_on_map' => 'select_on_map',
+            ][$normalized] ?? $action;
         }
 
         if ($message['type'] === 'interactive') {

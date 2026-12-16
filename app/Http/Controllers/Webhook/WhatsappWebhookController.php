@@ -10,6 +10,7 @@ use App\Services\WhatsappService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class WhatsappWebhookController extends Controller
@@ -34,8 +35,13 @@ class WhatsappWebhookController extends Controller
     public function receive(Request $request, WhatsappService $whatsapp)
     {
         if (!$this->hasValidSignature($request)) {
+            Log::warning('WhatsApp webhook signature rejected');
             return response()->json(['message' => 'Invalid webhook signature.'], 403);
         }
+
+        Log::info('WhatsApp webhook received', [
+            'entry_count' => count($request->input('entry', [])),
+        ]);
 
         foreach ($request->input('entry', []) as $entry) {
             foreach ($entry['changes'] ?? [] as $change) {
@@ -52,8 +58,17 @@ class WhatsappWebhookController extends Controller
     {
         $providerMessageId = (string) ($message['id'] ?? '');
         if ($providerMessageId === '') {
+            Log::warning('WhatsApp webhook message has no provider ID');
             return;
         }
+
+        $messageType = (string) ($message['type'] ?? 'unknown');
+        $contextId = (string) data_get($message, 'context.id', '');
+        Log::info('WhatsApp inbound message received', [
+            'provider_message_id' => $providerMessageId,
+            'message_type' => $messageType,
+            'has_context' => $contextId !== '',
+        ]);
 
         $webhookMessage = WhatsappWebhookMessage::firstOrCreate(
             ['provider_message_id' => $providerMessageId],
@@ -71,8 +86,11 @@ class WhatsappWebhookController extends Controller
         }
 
         try {
-            $contextId = data_get($message, 'context.id');
             if (!$contextId) {
+                Log::warning('WhatsApp inbound message has no context ID', [
+                    'provider_message_id' => $providerMessageId,
+                    'message_type' => $messageType,
+                ]);
                 $this->markProcessed($webhookMessage);
                 return;
             }
@@ -82,6 +100,10 @@ class WhatsappWebhookController extends Controller
                 ->first();
 
             if (!$locationRequest) {
+                Log::warning('WhatsApp location request not matched', [
+                    'provider_message_id' => $providerMessageId,
+                    'context_id' => $contextId,
+                ]);
                 $this->markProcessed($webhookMessage);
                 return;
             }
@@ -93,6 +115,12 @@ class WhatsappWebhookController extends Controller
             }
 
             $action = $this->resolveAction($message);
+            Log::info('WhatsApp location action resolved', [
+                'provider_message_id' => $providerMessageId,
+                'context_id' => $contextId,
+                'location_request_id' => (string) $locationRequest->id,
+                'action' => $action,
+            ]);
             if ($action === 'saved_locations') {
                 $locations = CustomerAddress::whereIn('contact_person_number', $this->phoneVariants($locationRequest->phone_e164))
                     ->latest()
@@ -123,7 +151,16 @@ class WhatsappWebhookController extends Controller
             }
 
             $this->markProcessed($webhookMessage);
+            Log::info('WhatsApp inbound message processed', [
+                'provider_message_id' => $providerMessageId,
+                'location_request_id' => (string) $locationRequest->id,
+                'action' => $action,
+            ]);
         } catch (\Throwable $exception) {
+            Log::error('WhatsApp inbound message processing failed', [
+                'provider_message_id' => $providerMessageId,
+                'error' => $exception->getMessage(),
+            ]);
             $webhookMessage->update([
                 'status' => 'failed',
                 'failure_reason' => $exception->getMessage(),

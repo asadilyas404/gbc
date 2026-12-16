@@ -101,9 +101,32 @@ class WhatsappWebhookController extends Controller
                 ->first();
 
             if (!$locationRequest) {
+                $pendingRequests = CustomerLocationRequest::whereIn(
+                    'phone_e164',
+                    $this->phoneVariants((string) ($message['from'] ?? ''))
+                )
+                    ->where('status', 'pending')
+                    ->where(function ($query) {
+                        $query->whereNull('expires_at')
+                            ->orWhere('expires_at', '>', Carbon::now());
+                    })
+                    ->get();
+
+                if ($pendingRequests->count() === 1) {
+                    $locationRequest = $pendingRequests->first();
+                    Log::warning('WhatsApp location request matched by phone fallback', [
+                        'provider_message_id' => $providerMessageId,
+                        'context_id' => $contextId,
+                        'location_request_id' => (string) $locationRequest->id,
+                    ]);
+                }
+            }
+
+            if (!$locationRequest) {
                 Log::warning('WhatsApp location request not matched', [
                     'provider_message_id' => $providerMessageId,
                     'context_id' => $contextId,
+                    'pending_request_count' => isset($pendingRequests) ? $pendingRequests->count() : 0,
                 ]);
                 $this->markProcessed($webhookMessage);
                 return;

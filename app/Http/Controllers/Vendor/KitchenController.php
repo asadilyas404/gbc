@@ -9,6 +9,7 @@ use App\Events\myevent;
 use App\Models\Food;
 use App\Models\KitchenOrderStatusLog;
 use App\Models\Order;
+use App\Models\OrderRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +111,14 @@ class KitchenController extends Controller
                 }
 
                 if($request->type == 'ready'){
+                    OrderRequest::query()
+                        ->where('order_id', $order->id)
+                        ->whereNull('ready_at')
+                        ->update([
+                            'ready_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+
                     // Send WhatsApp message when order is ready
                     $phone = $order->customer ? $order->customer->customer_mobile_no : null;
                     if ($phone && config('whatsapp.whatsapp_mode') == 'LIVE') {

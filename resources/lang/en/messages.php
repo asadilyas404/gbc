@@ -6706,4 +6706,9 @@
   'Khedmah Extra' => 'Khedmah Extra',
   'If_disabled,_empty_phone_number_will_not_show_popup_warning' => 'If disabled, empty phone number will not show popup warning',
   'If_enabled,_empty_phone_number_will_show_popup_warning' => 'If enabled, empty phone number will show popup warning',
+  'call center' => 'Call center',
+  'call center settings' => 'Call center settings',
+  'You_can_not_edit_your_own_info' => 'You can not edit your own info',
+  'Forbidden' => 'Forbidden',
+  'Pin the customer on the map.' => 'Pin the customer on the map.',
 );

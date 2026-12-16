@@ -38,6 +38,7 @@
        <script src="{{ dynamicAsset('public/assets/admin/js/pusher.min.js') }}"></script>
        <script>
            window.currentBranchId = {{ \App\CentralLogics\Helpers::get_restaurant_id() ?? 0 }};
+           window.callRequestBranchId = {{ (int) (config('constants.branch_id') ?: \App\CentralLogics\Helpers::get_restaurant_id()) }};
        </script>
 
     @stack('css_or_js')

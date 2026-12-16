@@ -192,15 +192,28 @@ class CallCenterSchema
 
     public static function nextId(string $sequence): int
     {
-        $allowed = ['call_center_zones_seq', 'order_requests_seq', 'order_req_details_seq', 'driver_avail_logs_seq', 'driver_order_logs_seq'];
-        if (!in_array($sequence, $allowed, true)) {
+        $tables = [
+            'call_center_zones_seq' => 'call_center_zones',
+            'order_requests_seq' => 'order_requests',
+            'order_req_details_seq' => 'order_request_details',
+            'driver_avail_logs_seq' => 'driver_availability_logs',
+            'driver_order_logs_seq' => 'driver_order_logs',
+        ];
+        if (!isset($tables[$sequence])) {
             throw new RuntimeException('Unknown sequence.');
         }
 
-        $row = DB::selectOne('SELECT ' . $sequence . '.NEXTVAL AS id FROM dual');
-        $values = array_change_key_case((array) $row, CASE_LOWER);
+        $table = $tables[$sequence];
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            $row = DB::selectOne('SELECT ' . $sequence . '.NEXTVAL AS id FROM dual');
+            $values = array_change_key_case((array) $row, CASE_LOWER);
+            $id = (int) $values['id'];
+            if (!DB::table($table)->where('id', $id)->exists()) {
+                return $id;
+            }
+        }
 
-        return (int) $values['id'];
+        throw new RuntimeException('Could not allocate an id.');
     }
 
     private function tableExists(string $table): bool

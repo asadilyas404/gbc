@@ -33,6 +33,7 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
 
         Route::group(['prefix' => 'call-center', 'as' => 'call-center.', 'middleware' => ['callcenter', 'module:call_center']], function () {
             Route::get('requests', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'waiting'])->name('waiting');
+            Route::get('quote', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'quote'])->name('quote');
             Route::get('customers', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'customers'])->name('customers');
             Route::post('requests', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'store'])->name('store');
             Route::post('requests/{id}/cancel', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'cancel'])->name('cancel');
@@ -174,6 +175,7 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
             Route::post('assign/{id}', 'DriverController@assign')->name('assign');
             Route::group(['middleware' => ['module:driver']], function () {
                 Route::get('/', 'DriverController@index')->name('index');
+                Route::get('feed', 'DriverController@feed')->name('feed');
                 Route::post('availability', 'DriverController@availability')->name('availability');
                 Route::post('back', 'DriverController@back')->name('back');
                 Route::post('{id}/pick-up', 'DriverController@pickUp')->name('pick-up');

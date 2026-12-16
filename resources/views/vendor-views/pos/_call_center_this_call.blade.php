@@ -118,9 +118,30 @@
         const ZONES = @json($zoneOptions);
         const PREP = {{ (int) $callCenterPreparationMinutes }};
         const HANDOVER = {{ (int) $callCenterHandoverMinutes }};
-        const JOBS = @json($callCenterQueueJobs ?? []);
-        const DRIVER_FLEET = @json($callCenterDriverFleet ?? []);
+        let JOBS = @json($callCenterQueueJobs ?? []);
+        let DRIVER_FLEET = @json($callCenterDriverFleet ?? []);
+        const QUOTE_URL = @json(route('vendor.call-center.quote'));
         const WAITING_URL = @json(route('vendor.call-center.waiting'));
+        const quoteLoads = {};
+
+        function refreshQuote(branchId, done) {
+            if (!branchId) {
+                if (done) done();
+                return;
+            }
+            const key = String(branchId);
+            const request = $.get(QUOTE_URL, { branch_id: branchId });
+            quoteLoads[key] = request;
+            request.done(function (data) {
+                if (quoteLoads[key] !== request) return;
+                JOBS[key] = data.jobs || [];
+                DRIVER_FLEET[key] = data.fleet || { free_at: [], on_duty: 0 };
+                if (done) done();
+            }).fail(function () {
+                if (quoteLoads[key] !== request) return;
+                if (done) done();
+            });
+        }
 
         function fillZones(select, branchId, selected) {
             if (!select) return;
@@ -352,13 +373,29 @@
         }
 
         function prepareMoves(root) {
+            const pending = {};
             root.querySelectorAll('.cc-move').forEach(function (form) {
                 const branch = form.querySelector('.cc-move-branch');
                 const zone = form.querySelector('.cc-move-zone');
                 if (zone) {
                     fillZones(zone, branch.value, zone.getAttribute('data-selected'));
                 }
-                showEta(zone || branch, form.querySelector('.cc-move-eta'));
+                if (!branch || !branch.value) {
+                    showEta(zone || branch, form.querySelector('.cc-move-eta'));
+                    return;
+                }
+                const key = String(branch.value);
+                if (!pending[key]) pending[key] = [];
+                pending[key].push(form);
+            });
+            Object.keys(pending).forEach(function (branchId) {
+                refreshQuote(branchId, function () {
+                    pending[branchId].forEach(function (form) {
+                        const zone = form.querySelector('.cc-move-zone');
+                        const branch = form.querySelector('.cc-move-branch');
+                        showEta(zone || branch, form.querySelector('.cc-move-eta'));
+                    });
+                });
             });
         }
 
@@ -407,10 +444,19 @@
         $('#this-call-modal').modal('show');
         @endif
 
+        function refreshRequestEta(branchId) {
+            refreshQuote(branchId, function () {
+                showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
+            });
+        }
+
         $('#restaurant_id').on('change', function () {
             fillZones(document.getElementById('zone_id'), this.value, '');
-            showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
+            refreshRequestEta(this.value);
             saveDraft();
+        });
+        $('#restaurant_id').on('focus', function () {
+            refreshRequestEta(this.value);
         });
         $('#zone_id').on('change', function () {
             showEta(this, document.getElementById('customer-eta'));
@@ -508,8 +554,11 @@
         $(document).on('change', '.cc-move-branch', function () {
             const form = this.form;
             const zone = form.querySelector('.cc-move-zone');
+            const target = form.querySelector('.cc-move-eta');
             if (zone) fillZones(zone, this.value, '');
-            showEta(zone || this, form.querySelector('.cc-move-eta'));
+            refreshQuote(this.value, function () {
+                showEta(zone || form.querySelector('.cc-move-branch'), target);
+            });
         });
         $(document).on('change', '.cc-move-zone', function () {
             showEta(this, this.form.querySelector('.cc-move-eta'));
@@ -594,6 +643,8 @@
         }
 
         $('#this-call-modal').on('shown.bs.modal', function () {
+            const branch = document.getElementById('restaurant_id');
+            if (branch && branch.value) refreshRequestEta(branch.value);
             if (ensureCallCenterMap()) return;
             const wait = setInterval(function () {
                 if (ensureCallCenterMap()) clearInterval(wait);

@@ -251,6 +251,19 @@ class CallCenterOrderController extends Controller
         return back();
     }
 
+    public function quote(Request $request)
+    {
+        $this->assertAgent();
+        $branchId = (int) $request->validate([
+            'branch_id' => 'required|integer|min:1',
+        ])['branch_id'];
+
+        return response()->json([
+            'jobs' => CallCenter::queueJobs($branchId),
+            'fleet' => CallCenter::driverFleet($branchId),
+        ]);
+    }
+
     private function assertAgent(): void
     {
         if (!CallCenter::isAgent()) {

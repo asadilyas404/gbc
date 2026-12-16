@@ -1912,8 +1912,18 @@ class POSController extends Controller
 
         $cartSession = collect($cart);
 
-        if ($order->delivery_charge > 0) {
-            $cartSession['delivery_fee'] = $order->delivery_charge;
+        $addressFee = 0;
+        if ($order->delivery_address) {
+            $deliveryAddress = json_decode($order->delivery_address, true);
+            if ($deliveryAddress && is_array($deliveryAddress)) {
+                $addressFee = round((float) ($deliveryAddress['delivery_fee'] ?? 0), 3);
+                session()->put('address', $deliveryAddress);
+            }
+        }
+
+        $cartFee = round((float) $order->delivery_charge - $addressFee, 3);
+        if ($cartFee > 0) {
+            $cartSession['delivery_fee'] = $cartFee;
         }
 
         if ($order->restaurant_discount_amount > 0) {
@@ -1935,13 +1945,6 @@ class POSController extends Controller
         session()->put('cart', $cartSession);
         session()->put('editing_order_id', $order->id);
         session()->put('current_partner_id', $order->partner_id ?: null);
-
-        if ($order->delivery_address) {
-            $deliveryAddress = json_decode($order->delivery_address, true);
-            if ($deliveryAddress && is_array($deliveryAddress)) {
-                session()->put('address', $deliveryAddress);
-            }
-        }
 
         Toastr::success('Unpaid order loaded to cart.');
         return redirect()->route('vendor.pos.index.new', ['id' => $order->partner_id ?: null]);

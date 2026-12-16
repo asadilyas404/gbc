@@ -92,7 +92,7 @@ use Illuminate\Support\Facades\DB;
                                 <i class="tio-bike nav-icon"></i>
                                 <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate sidebar--badge-container">
                                     My deliveries
-                                    <span class="badge badge-soft-info badge-pill ml-1">
+                                    <span class="badge badge-soft-info badge-pill ml-1" id="driver-delivery-count">
                                         {{ \App\Models\Order::where('restaurant_id', \App\CentralLogics\Helpers::get_restaurant_id())->where('driver_employee_id', auth('vendor_employee')->id())->where('order_type', 'delivery')->whereNull('driver_handed_at')->count() }}
                                     </span>
                                 </span>

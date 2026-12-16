@@ -1982,6 +1982,7 @@
     <script>
         $(document).on('click', '.assign-driver-btn', function () {
             var orderId = $(this).data('order-id');
+            $('#assign-driver-modal .modal-title').text($(this).attr('data-assigned') === '1' ? 'Assigned driver' : 'Assign driver');
             $('#assign-driver-body').html('<p class="text-muted p-3 mb-0">Loading drivers…</p>');
             $('#assign-driver-modal').modal('show');
             $.get('{{ url('/') }}/restaurant-panel/driver/available/' + orderId)

@@ -42,7 +42,7 @@
         .order_partner {
             min-width: 92px;
         }
-        
+
         .order_partner .partner-name{
             color: #333;
         }
@@ -53,7 +53,7 @@
         .order_partner:hover .partner-name{
             color: #fff;
         }
-        
+
         .category-item.selected, .order_partner.selected, .order_partner:hover   {
             padding: 5px;
             border-radius: 10px;
@@ -68,7 +68,7 @@
 
         .partner-name{
             text-align: center;
-            
+
         }
 
         .category-icon{
@@ -404,7 +404,7 @@
                                 <span>
                                     {{ !empty($callCenterMode) ? 'Cart' : translate('Billing Section') }}
                                 </span>
-                                
+
                             </h5>
                             @if (empty($callCenterMode))
                                 <p class="text-muted mb-0">
@@ -492,7 +492,7 @@
                                 </div>
                             @endif
                         @endif
-                    </div>  
+                    </div>
                     <!-- <input type="hidden" name="partner_id" value="{{ $orderPartner }}" > -->
 
                     <div class='w-100' id="cart">
@@ -507,10 +507,10 @@
 
         @if (!empty($callCenterMode))
             <div class="modal fade" id="requests-modal" tabindex="-1">
-                <div class="modal-dialog cc-requests-dialog">
+                <div class="modal-dialog modal-xl modal-dialog-scrollable">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title mb-0">Requests</h5>
+                            <h5 class="modal-title mb-0">Call requests</h5>
                             <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                         </div>
                         <div class="modal-body" id="requests-body">
@@ -520,32 +520,10 @@
                 </div>
             </div>
             <style>
-                #requests-modal .cc-requests-dialog {
-                    max-width: 920px;
-                    height: 90vh;
-                    margin: 5vh auto;
-                }
-                #requests-modal .modal-content {
-                    height: 100%;
-                    display: flex;
-                    flex-direction: column;
-                    border: 0;
-                    border-radius: 0.75rem;
-                    overflow: hidden;
-                    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.18);
-                }
-                #requests-modal .modal-header {
-                    padding: 0.85rem 1.25rem;
-                    border-bottom: 1px solid #e7eaf3;
-                    flex: none;
-                }
+                #requests-modal .modal-content { color: #1e2022; }
+                #requests-modal .modal-title { color: #132144; font-weight: 700; }
                 #requests-modal .modal-body {
                     padding: 0;
-                    display: flex;
-                    flex-direction: column;
-                    flex: 1;
-                    min-height: 0;
-                    overflow: hidden;
                 }
                 .cc-requests,
                 #cc-request-browser {
@@ -622,12 +600,31 @@
                     border-top: 1px solid #e7eaf3;
                     background: #fff;
                 }
-                .cc-request-detail {
-                    flex: 1;
-                    min-height: 0;
-                    overflow: auto;
-                    padding: 1rem 1.25rem 1.25rem;
+                #requests-modal .cc-request-detail { padding: 1rem 1.25rem 1.25rem; }
+                #requests-modal .cc-request-detail .modal-content {
+                    max-height: none;
+                    overflow: visible;
+                    border: 1px solid #e7eaf3;
+                    border-radius: 0.5rem;
                 }
+                #requests-modal .cr-phone { color: #334155; font-size: 0.95rem; }
+                #requests-modal .cr-panel { border: 1px solid #e2e8f0; border-radius: 0.5rem; background: #fff; padding: 1rem; height: 100%; }
+                #requests-modal .cr-label { color: #64748b; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 0.5rem; }
+                #requests-modal .cr-value { color: #0f172a; font-weight: 600; }
+                #requests-modal .cr-secondary { color: #334155; }
+                #requests-modal .cr-meta { color: #64748b; font-size: 0.875rem; }
+                #requests-modal .cr-eta { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #e2e8f0; color: #0f172a; font-weight: 700; }
+                #requests-modal .cr-eta span { color: #2563eb; }
+                #requests-modal .cr-amount-row { color: #334155; }
+                #requests-modal .cr-amount-total { color: #0f172a; font-weight: 700; font-size: 1.05rem; }
+                #requests-modal .cr-items { border: 1px solid #e2e8f0; border-radius: 0.5rem; overflow: hidden; }
+                #requests-modal .cr-items-head { background: #f8fafc; color: #64748b; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.65rem 1rem; border-bottom: 1px solid #e2e8f0; }
+                #requests-modal .cr-item { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 1rem; color: #0f172a; border-bottom: 1px solid #edf2f9; }
+                #requests-modal .cr-item:last-child { border-bottom: 0; }
+                #requests-modal .cr-item-name { font-weight: 600; }
+                #requests-modal .cr-item-extra { color: #64748b; font-size: 0.875rem; margin-top: 0.15rem; }
+                #requests-modal .cr-item-price { font-weight: 700; white-space: nowrap; }
+                #requests-modal .modal-footer { border-top: 1px solid #e2e8f0; }
             </style>
         @endif
 
@@ -1167,7 +1164,7 @@
             @if ($order)
                 $('#print-invoice').modal('show');
             @endif
-            
+
         });
 
         $(document).on('click', '#orderFinalModal_btn', function(e) {
@@ -1195,8 +1192,8 @@
                 }
                 $('.payment_type').prop('disabled', false);
                 $('#unpaidOrderBtn').prop('disabled', false);
-            @endif   
-            
+            @endif
+
 
 
             if(window.updateDate && !window.editingOrder){
@@ -1228,7 +1225,7 @@
             }else{
                 setTimeout(() => { if (typeof window.fillOrderModal === 'function') window.fillOrderModal(); }, 500);
                 $('#orderFinalModal').modal('show');
-            }            
+            }
         });
 
 
@@ -1335,7 +1332,7 @@
             var discountType = $('#product_discount_type').val();
 
             var formData = $('#add-to-cart-form').serializeArray();
-            
+
             var variationAddonData = {};
             formData.forEach(function(item) {
                 if (item.name.startsWith('variation_addon_')) {
@@ -2045,7 +2042,7 @@
         @endif
 
         window.selectedCustomer = null;
-        window.updateDate = {{ $updateDate ? 'true' : 'false'  }}; 
+        window.updateDate = {{ $updateDate ? 'true' : 'false'  }};
         window.editingOrder = {{ $editingOrder ? 'true' : 'false' }};
 
         if(!window.editingOrder){
@@ -2810,7 +2807,7 @@
                         console.error('Error:', xhr.responseText);
                     }
                 });
-            }   
+            }
 
             $(document).on('click', '.category-item', function(e) {
                 e.preventDefault();
@@ -2866,7 +2863,7 @@
                     bankAccountSelect.prop('required', false).prop('disabled', true);
                     return;
                 }
-                
+
                 if (cardPaid > 0) {
                     bankAccountSelect.prop('required', true).prop('disabled', false);
                 } else {
@@ -3147,7 +3144,7 @@
         //     });
         // }
 
-        
+
         (function initializeWhatsappLocationRequest() {
             const $panel = $('#pos-location-request-panel');
             const $button = $('#request-location-whatsapp');

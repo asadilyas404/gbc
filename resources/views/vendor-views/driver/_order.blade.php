@@ -65,17 +65,17 @@
             @endif
         @elseif (!$order->driver_picked_at)
             @if ($order->kitchen_status === 'ready' || $order->order_status === 'ready')
-                <form method="post" action="{{ route('vendor.driver.pick-up', $order->id) }}" onsubmit="return confirm('Pick up this order?')">
+                <form id="driver-pickup-{{ $order->id }}" method="post" action="{{ route('vendor.driver.pick-up', $order->id) }}">
                     @csrf
-                    <button type="submit" class="btn btn--primary">Picked up</button>
+                    <button type="button" class="btn btn--primary form-alert" data-id="driver-pickup-{{ $order->id }}" data-message="Pick up this order?">Picked up</button>
                 </form>
             @else
                 <span class="badge badge-soft-warning">Cooking</span>
             @endif
         @elseif (!$order->driver_handed_at)
-            <form method="post" action="{{ route('vendor.driver.hand-over', $order->id) }}" onsubmit="return confirm('Hand this order to the customer?')">
+            <form id="driver-handover-{{ $order->id }}" method="post" action="{{ route('vendor.driver.hand-over', $order->id) }}">
                 @csrf
-                <button type="submit" class="btn btn-outline-success">Handed over</button>
+                <button type="button" class="btn btn-outline-success form-alert" data-id="driver-handover-{{ $order->id }}" data-message="Hand this order to the customer?">Handed over</button>
             </form>
         @else
             <span class="badge badge-soft-success">Handed over</span>

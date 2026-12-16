@@ -83,6 +83,16 @@ class DriverDesk
         return $onDuty;
     }
 
+    public static function driverName(?int $userId): ?string
+    {
+        if (!$userId) {
+            return null;
+        }
+        $name = DB::table('users')->where('id', $userId)->value('name');
+
+        return $name ? trim((string) $name) : null;
+    }
+
     public static function fleet(int $restaurantId): array
     {
         $drivers = self::onDuty($restaurantId);

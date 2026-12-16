@@ -16,24 +16,25 @@ class DriverController extends Controller
     public function index()
     {
         $this->assertDriver();
-        $userId = (int) auth('vendor_employee')->id();
-        $restaurantId = (int) Helpers::get_restaurant_id();
-        $orders = DriverDesk::myOrders($userId, $restaurantId);
-        $duty = DB::table('driver_availability')->where('user_id', $userId)->first();
-        $lastBack = $duty->last_back_at ?? null;
-        $openTrip = $orders->filter(function (Order $order) use ($lastBack) {
-            return DriverDesk::inOpenTrip($order->driver_picked_at, $lastBack);
-        });
-        $canReturn = $openTrip->isNotEmpty() && $openTrip->every(function (Order $order) {
-            return $order->driver_handed_at !== null;
-        });
 
-        return view('vendor-views.driver.index', [
-            'orders' => $orders,
-            'available' => $duty && strtoupper(trim((string) $duty->available)) === 'Y',
-            'busy' => $openTrip->isNotEmpty(),
-            'canReturn' => $canReturn,
-            'canAct' => !CallCenter::branchSyncsToLive(),
+        return view('vendor-views.driver.index', $this->deskState());
+    }
+
+    public function feed()
+    {
+        $this->assertDriver();
+        $state = $this->deskState();
+
+        return response()->json([
+            'html' => view('vendor-views.driver._orders', $state)->render(),
+            'ids' => $state['orders']->pluck('id')->map(function ($id) {
+                return (string) $id;
+            })->values(),
+            'stamp' => $state['stamp'],
+            'count' => $state['orders']->count(),
+            'can_return' => $state['canReturn'],
+            'busy' => $state['busy'],
+            'available' => $state['available'],
         ]);
     }
 
@@ -58,13 +59,14 @@ class DriverController extends Controller
         }
 
         $order = $this->branchOrder($id);
-        if ($order->order_type !== 'delivery' || $order->driver_picked_at) {
+        if ($order->order_type !== 'delivery' || in_array($order->order_status, ['canceled', 'failed', 'refunded'], true)) {
             abort(404);
         }
 
         return view('vendor-views.driver._assign', [
             'order' => $order,
-            'drivers' => DriverDesk::onDuty(DriverDesk::fleetBranch($order)),
+            'drivers' => $order->driver_picked_at ? [] : DriverDesk::onDuty(DriverDesk::fleetBranch($order)),
+            'assignedName' => DriverDesk::driverName($order->driver_employee_id ? (int) $order->driver_employee_id : null),
         ]);
     }
 
@@ -128,6 +130,33 @@ class DriverController extends Controller
         }
 
         return back();
+    }
+
+    private function deskState(): array
+    {
+        $userId = (int) auth('vendor_employee')->id();
+        $restaurantId = (int) Helpers::get_restaurant_id();
+        $orders = DriverDesk::myOrders($userId, $restaurantId);
+        $duty = DB::table('driver_availability')->where('user_id', $userId)->first();
+        $lastBack = $duty->last_back_at ?? null;
+        $openTrip = $orders->filter(function (Order $order) use ($lastBack) {
+            return DriverDesk::inOpenTrip($order->driver_picked_at, $lastBack);
+        });
+        $canReturn = $openTrip->isNotEmpty() && $openTrip->every(function (Order $order) {
+            return $order->driver_handed_at !== null;
+        });
+        $stamp = $orders->map(function (Order $order) {
+            return $order->id . '|' . $order->kitchen_status . '|' . ($order->driver_picked_at ? '1' : '0') . '|' . ($order->driver_handed_at ? '1' : '0');
+        })->implode(',');
+
+        return [
+            'orders' => $orders,
+            'available' => $duty && strtoupper(trim((string) $duty->available)) === 'Y',
+            'busy' => $openTrip->isNotEmpty(),
+            'canReturn' => $canReturn,
+            'canAct' => !CallCenter::branchSyncsToLive(),
+            'stamp' => $stamp,
+        ];
     }
 
     private function assertDriver(): void

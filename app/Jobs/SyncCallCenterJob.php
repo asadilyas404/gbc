@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\CallCenter;
+use App\Services\CallCenterSchema;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -72,8 +73,12 @@ class SyncCallCenterJob implements ShouldQueue
     private function applyRequest(array $request, array $details, int $branchId): void
     {
         $local = DB::connection('oracle')->table('order_requests')->where('id', $request['id'])->first();
-        if ($local && in_array($local->status, ['accepted', 'rejected'], true)) {
-            return;
+        if ($local && in_array(trim((string) $local->status), ['accepted', 'rejected'], true)) {
+            if ($this->sameMoment($local->created_at, $request['created_at'] ?? null)) {
+                return;
+            }
+            $this->moveAside($local);
+            $local = null;
         }
 
         if ((int) $request['restaurant_id'] !== $branchId) {
@@ -104,10 +109,24 @@ class SyncCallCenterJob implements ShouldQueue
         }
 
         foreach ($details as $detail) {
-            DB::connection('oracle')->table('order_request_details')->insert($this->only($detail, [
+            $detailRow = $this->only($detail, [
                 'id', 'order_request_id', 'food_id', 'food_name', 'quantity', 'price', 'variation',
                 'add_ons', 'notes', 'created_at', 'updated_at',
-            ]));
+            ]);
+            if (empty($detailRow['id'])) {
+                continue;
+            }
+            $existing = DB::connection('oracle')->table('order_request_details')->where('id', $detailRow['id'])->first();
+            if ($existing && (string) $existing->order_request_id !== (string) $request['id']) {
+                DB::connection('oracle')->table('order_request_details')->where('id', $existing->id)->update([
+                    'id' => CallCenterSchema::nextId('order_req_details_seq'),
+                ]);
+                $existing = null;
+            }
+            if ($existing) {
+                continue;
+            }
+            DB::connection('oracle')->table('order_request_details')->insert($detailRow);
         }
     }
 
@@ -308,6 +327,28 @@ class SyncCallCenterJob implements ShouldQueue
         }
 
         return $body;
+    }
+
+    private function sameMoment($local, $incoming): bool
+    {
+        $left = $this->stamp($local);
+        $right = $this->stamp($incoming);
+        if (!$left || !$right) {
+            return true;
+        }
+
+        return $left === $right;
+    }
+
+    private function moveAside($local): void
+    {
+        $newId = CallCenterSchema::nextId('order_requests_seq');
+        DB::connection('oracle')->table('order_request_details')->where('order_request_id', $local->id)->update([
+            'order_request_id' => $newId,
+        ]);
+        DB::connection('oracle')->table('order_requests')->where('id', $local->id)->update([
+            'id' => $newId,
+        ]);
     }
 
     private function stamp($value): ?string

@@ -183,8 +183,14 @@ class WhatsappWebhookController extends Controller
             return [
                 'saved locations' => 'saved_locations',
                 'saved_location' => 'saved_locations',
+                'saved' => 'saved_locations',
+                'محفوظ' => 'saved_locations',
+                'saved / محفوظ' => 'saved_locations',
                 'select on map' => 'select_on_map',
                 'select_on_map' => 'select_on_map',
+                'map' => 'select_on_map',
+                'الخريطة' => 'select_on_map',
+                'map / الخريطة' => 'select_on_map',
             ][$normalized] ?? $action;
         }
 

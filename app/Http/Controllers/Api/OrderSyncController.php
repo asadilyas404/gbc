@@ -39,6 +39,7 @@ class OrderSyncController extends Controller
         $syncedCount = 0;
         $failedCount = 0;
         $orderIds = [];
+        $driverEvents = [];
         $shiftSyncedCount = 0;
         $shiftFailedCount = 0;
         $shiftSessionIds = [];
@@ -50,7 +51,7 @@ class OrderSyncController extends Controller
                 try {
                     $data['order'] = $this->withoutOraclePaginationColumn($data['order']);
 
-                    DB::connection('oracle')->transaction(function () use ($data, &$orderIds, &$syncedCount) {
+                    DB::connection('oracle')->transaction(function () use ($data, &$orderIds, &$syncedCount, &$driverEvents) {
                         DB::connection('oracle')
                             ->table('orders')
                             ->updateOrInsert(
@@ -90,6 +91,9 @@ class OrderSyncController extends Controller
 
                         $orderIds[] = $data['order']['id'];
                         $syncedCount++;
+                        if (!empty($data['order']['driver_employee_id'])) {
+                            $driverEvents[] = $data['order'];
+                        }
                     });
                 } catch (\Exception $e) {
                     $failedCount++;
@@ -125,6 +129,23 @@ class OrderSyncController extends Controller
             }
 
             DB::connection('oracle')->commit();
+
+            foreach ($driverEvents as $order) {
+                try {
+                    event(new \App\Events\myevent(
+                        'driver_delivery',
+                        $order['restaurant_id'] ?? null,
+                        $order['id'] ?? null,
+                        null,
+                        $order['order_status'] ?? null,
+                        $order['payment_status'] ?? null,
+                        $order['order_type'] ?? null,
+                        'driver_delivery'
+                    ));
+                } catch (\Throwable $exception) {
+                    Log::warning('Driver delivery event failed', ['error' => $exception->getMessage()]);
+                }
+            }
 
             Log::info("Bulk orders synced successfully via API", [
                 'total' => count($orders),

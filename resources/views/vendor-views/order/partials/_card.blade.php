@@ -94,9 +94,10 @@
                     class="btn btn-md btn-outline-primary" title="{{ translate('View') }}">
                     <i class="tio-visible-outlined"></i>
                 </a>
-                @if ($order['order_type'] === 'delivery' && empty($order['driver_picked_at']) && !in_array($order['order_status'], ['canceled', 'failed', 'refunded'], true) && \App\Services\CallCenter::canSeeBranchInbox())
-                    <button type="button" class="btn btn-md btn-outline-primary assign-driver-btn"
-                        data-order-id="{{ $order['id'] }}" title="{{ $order['driver_employee_id'] ? 'Change driver' : 'Assign driver' }}">
+                @if ($order['order_type'] === 'delivery' && !in_array($order['order_status'], ['canceled', 'failed', 'refunded'], true) && \App\Services\CallCenter::canSeeBranchInbox())
+                    <button type="button" class="btn btn-md assign-driver-btn {{ $order['driver_employee_id'] ? 'btn-outline-success' : 'btn-outline-primary' }}"
+                        data-order-id="{{ $order['id'] }}" data-assigned="{{ $order['driver_employee_id'] ? '1' : '0' }}"
+                        title="{{ $order['driver_employee_id'] ? 'Assigned driver' : 'Assign driver' }}">
                         <i class="tio-bike"></i>
                     </button>
                 @endif

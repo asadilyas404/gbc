@@ -79,6 +79,7 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
                 Route::get('invoice/{id}', 'POSController@generate_invoice');
                 Route::post('customer-store', 'POSController@customer_store')->name('customer-store');
                 Route::post('location-request', 'LocationRequestController@store')->name('location-request.store');
+                Route::get('location-request/addresses', 'LocationRequestController@addresses')->name('location-request.addresses');
                 Route::get('location-request/{locationRequestId}', 'LocationRequestController@status')->name('location-request.status');
                 Route::get('data', 'POSController@extra_charge')->name('extra_charge');
 

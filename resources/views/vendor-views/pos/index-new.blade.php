@@ -16,10 +16,6 @@
 
 @section('title', translate('messages.POS'))
 
-@push('css_or_js')
-    <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin/css/pos-modern.css') }}">
-@endpush
-
 @section('content')
 
     <style>
@@ -132,39 +128,8 @@
         }
     </style>
 
-    <div id="pos-div" class="content container-fluid pos-modern-shell">
+    <div id="pos-div" class="content container-fluid" style="background-color: white; padding-top: 0;">
         @php($restaurant_data = Helpers::get_restaurant_data())
-        <header class="pos-modern-topbar" aria-label="Point of sale workspace">
-            <div>
-                <div class="pos-modern-kicker">{{ translate('messages.POS') }}</div>
-                <h1 class="pos-modern-title">
-                    {{ !empty($callCenterMode) ? 'Call order' : 'New sale' }}
-                    <span class="pos-company-name">{{ config('app.name') }}</span>
-                </h1>
-                <div class="pos-modern-meta">
-                    <span>{{ !empty($callCenterMode) ? 'Call center workspace' : ($orderDate ? \Carbon\Carbon::parse($orderDate)->format('D, d M Y') : 'Order date not set') }}</span>
-                    <span aria-hidden="true">•</span>
-                    <span>{{ \App\CentralLogics\Helpers::get_branch_name() }}</span>
-                </div>
-            </div>
-            <div class="pos-modern-actions">
-                <div class="pos-modern-status" role="status" aria-live="polite">
-                    <span class="pos-connection-dot" id="pos-connection-dot" aria-hidden="true"></span>
-                    <span id="pos-connection-label">Online</span>
-                </div>
-                <a href="#" class="btn btn-light btn-sm pos-new-sale-action empty-Cart"
-                    title="{{ !empty($callCenterMode) ? 'Clear cart' : 'New sale' }}"
-                    aria-label="{{ !empty($callCenterMode) ? 'Clear cart' : 'New sale' }}">
-                    <i class="tio-add" aria-hidden="true"></i>
-                    <span>{{ !empty($callCenterMode) ? 'Clear' : 'New sale' }}</span>
-                </a>
-                @if (empty($callCenterMode))
-                    <a class="btn btn-light btn-sm" href="{{ route('vendor.pos.orders') }}">Order history</a>
-                @endif
-                <a class="btn btn--primary btn-sm" href="{{ route('vendor.dashboard') }}">Dashboard</a>
-            </div>
-        </header>
-
         <div class="d-flex flex-wrap">
             <div class="order--pos-left">
                 <!-- Subcategories (Vertical Scroll Attached to Card) -->
@@ -299,6 +264,9 @@
                 </style>
 
                 <div class="subcategory-scroll-container">
+                    <h6 class="subcategory-header">
+                        {{ $categories->firstWhere('id', $category)->name ?? translate('Sub_Categories') }}
+                    </h6>
                     <div class="subcategory-list">
                         {{-- @foreach ($subcategories as $subCategory)
                             <a href="{{ url()->current() }}?category_id={{ $subCategory->id }}"
@@ -353,11 +321,14 @@
                                     <div class="category-scroll">
                                         <a href="javascript:void(0);"
                                             class="order_partner {{ empty($orderPartner) ? 'selected' : '' }}"
-                                            data-value="" title="Main menu" aria-label="Main menu">
+                                            data-value="">
                                             <div class="category-icon">
-                                                <i class="tio-home" aria-hidden="true"></i>
+                                                <img src="{{ asset('images/malekalpizza.png') }}"
+                                                    alt="{{ config('app.name') }}">
                                             </div>
-                                            <div class="partner-name">Main menu</div>
+                                            <div class="partner-name">
+                                                {{ config('app.name') }}
+                                            </div>
                                         </a>
                                         @foreach ($orderPartners as $partner)
                                             <a href="javascript:void(0);"
@@ -395,15 +366,59 @@
                     </div>
                 </div>
             </div>
-                <aside class="order--pos-right pos-cart-panel" aria-label="Current order">
-                <div class="card">
-                    @if (!empty($callCenterMode))
-                        <div class="card-header bg-light border-0 m-1 d-flex justify-content-end align-items-center">
-                            <button type="button" class="btn btn-outline-primary btn-sm" id="open-requests">
+                <div class="order--pos-right">
+                <div class="d-flex justify-content-between align-items-center mb-2 mt-1">
+                    <div class="order-date-display">
+                        <div>
+                            <span class="text-muted">Order Date:</span>
+                            @if (!empty($callCenterMode))
+                                <span class="fw-bold text-primary">{{ \Carbon\Carbon::now(config('timezone') ?: 'Asia/Muscat')->format('F j, Y') }}</span>
+                            @else
+                                <span class="fw-bold {{ $orderDate ? 'text-primary' : 'text-muted' }}">
+                                    @if ($orderDate)
+                                        {{ \Carbon\Carbon::parse($orderDate)->format('F j, Y') }}
+                                    @else
+                                        Not set
+                                    @endif
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div>
+                        @if (!empty($callCenterMode))
+                            <button type="button" class="btn btn-outline-primary mr-2" id="open-requests">
                                 Requests <span class="badge badge-soft-info" id="requests-count">{{ $callCenterWaitingCount ?? 0 }}</span>
                             </button>
+                        @endif
+                        <a class="btn btn--primary" href="{{ route('vendor.dashboard') }}"
+                            title="{{ translate('messages.dashboard') }}">
+                            {{ translate('messages.dashboard') }}
+                        </a>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header bg-light border-0 m-1 d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">
+                                <span>
+                                    {{ !empty($callCenterMode) ? 'Cart' : translate('Billing Section') }}
+                                </span>
+
+                            </h5>
+                            @if (empty($callCenterMode))
+                                <p class="text-muted mb-0">
+                                    {{\App\CentralLogics\Helpers::get_branch_name()}}
+                                </p>
+                            @endif
                         </div>
-                    @endif
+                        @if (empty($callCenterMode))
+                            <a class="btn btn--primary btn-sm" href="{{ route('vendor.order.list', ['draft']) }}"
+                                title="{{ translate('messages.Unpaid Orders') }}">
+                                {{ translate('messages.Unpaid Orders') }}
+                            </a>
+                        @endif
+                    </div>
                     <div class="w-100">
                         @if($editingOrder)
                             <div class="justify-content-between p-2" id="editingOrderHeading">
@@ -423,29 +438,36 @@
                                 @endif
                             </div>
                         @endif
-                        <div class="pos-customer-location-row">
-                        <div class="add--customer-btn pos-customer-card">
-                            <label class="pos-mini-label" for="customer">Customer</label>
-                            <div class="pos-customer-controls">
-                                <select id='customer' @if(!empty($orderPartner)) disabled @endif name="customer_id"
-                                    data-placeholder="{{ translate('messages.walk_in_customer') }}"
-                                    class="js-data-example-ajax form-control"></select>
-                                <button type="button" class="btn btn--primary pos-icon-button" data-toggle="modal"
-                                    data-target="#add-customer" @if(!empty($orderPartner)) disabled @endif
-                                    aria-label="{{ translate('Add New Customer') }}"
-                                    title="{{ translate('Add New Customer') }}">
-                                    <i class="tio-user-add" aria-hidden="true"></i>
-                                    <span class="pos-control-button-label">{{ translate('Add New Customer') }}</span>
-                                </button>
-                            </div>
-                        </div>
                         @if (empty($callCenterMode))
-                            <div class="mx-2">
-                                @include('vendor-views.pos._location_request')
+                            <div class="justify-content-between p-2">
+                                <h1 class="bg-dark px-1 rounded-sm text-white d-none" id="newOrderHeading">New Order</h1>
                             </div>
                         @endif
+
+                        <div class="d-flex flex-wrap flex-row p-2 add--customer-btn">
+                            <label for='customer'></label>
+                            <select id='customer' @if(!empty($orderPartner)) disabled @endif name="customer_id"
+                                data-placeholder="{{ translate('messages.walk_in_customer') }}"
+                                class="js-data-example-ajax form-control"></select>
+                            <button class="btn btn--primary" data-toggle="modal"
+                                data-target="#add-customer" @if(!empty($orderPartner)) disabled @endif>{{ translate('Add New Customer') }}</button>
                         </div>
                         @if (empty($callCenterMode))
+                            <div id="pos-location-request-panel" class="mx-2 mb-2 p-2 border rounded bg-light"
+                                data-create-url="{{ route('vendor.pos.location-request.store') }}"
+                                data-status-url-template="{{ route('vendor.pos.location-request.status', ['locationRequestId' => '__LOCATION_REQUEST_ID__']) }}"
+                                data-draft-order-id="{{ $editingOrder->id ?? '' }}">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap">
+                                    <div>
+                                        <strong>Delivery Location</strong>
+                                        <span id="pos-location-request-status" class="badge badge-secondary ml-1">Not Requested</span>
+                                    </div>
+                                    <button type="button" id="request-location-whatsapp" class="btn btn-sm btn-success mt-1 mt-md-0">
+                                        <i class="tio-location-outlined mr-1"></i> Request Location via WhatsApp
+                                    </button>
+                                </div>
+                                <div id="pos-location-request-details" class="small text-muted mt-2 d-none"></div>
+                            </div>
                             @if (
                                 ($restaurant_data->restaurant_model == 'commission' && $restaurant_data->self_delivery_system == 1) ||
                                     ($restaurant_data->restaurant_model == 'subscription' &&
@@ -480,18 +502,7 @@
                 @if (!empty($callCenterMode))
                     @include('vendor-views.pos._call_center_this_call')
                 @endif
-            </aside>
-        </div>
-
-        <div class="pos-cart-scrim" id="pos-cart-scrim" aria-hidden="true"></div>
-        <div class="pos-mobile-cart-bar" id="pos-mobile-cart-bar">
-            <div>
-                <span class="pos-mobile-cart-label"><span id="pos-mobile-cart-count">0</span> items in cart</span>
-                <span class="pos-mobile-cart-total" id="pos-mobile-cart-total">-</span>
             </div>
-            <button type="button" id="pos-mobile-cart-toggle" aria-controls="cart" aria-expanded="false">
-                Review cart
-            </button>
         </div>
 
         @if (!empty($callCenterMode))
@@ -1220,7 +1231,7 @@
 
         $('#search-form').on('submit', function(e) {
             e.preventDefault();
-            let keyword = $('#search-keyword').val();
+            let keyword = $('#datatableSearch').val();
             let nurl = new URL('{!! url()->full() !!}');
             nurl.searchParams.set('keyword', keyword);
             location.href = nurl;
@@ -1771,6 +1782,8 @@
                     $('#editingOrderHeading').html('');
                 }
 
+                $('#newOrderHeading').removeClass('d-none');
+
                 toastr.info('{{ translate('messages.item_has_been_removed_from_cart') }}', {
                     CloseButton: true,
                     ProgressBar: true
@@ -1920,21 +1933,6 @@
             }
         });
 
-        $(document).on('click', '.pos-cart-qty-btn', function() {
-            const button = $(this);
-            const input = button.closest('.pos-quantity-control').find('.update-Quantity');
-            if (!input.length || input.prop('readonly') || button.prop('disabled')) return;
-
-            const current = parseInt(input.val(), 10) || 1;
-            const minimum = parseInt(input.attr('min'), 10) || 1;
-            const maximum = parseInt(input.attr('max'), 10) || 9999999999;
-            const next = button.data('action') === 'increase' ? current + 1 : current - 1;
-
-            if (next >= minimum && next <= maximum) {
-                input.val(next).trigger('change');
-            }
-        });
-
         $(document).on('change', '.update-Quantity', function(event) {
             let element = $(event.target);
             let minValue = parseInt(element.attr('min'));
@@ -2048,6 +2046,7 @@
         window.editingOrder = {{ $editingOrder ? 'true' : 'false' }};
 
         if(!window.editingOrder){
+            $('#newOrderHeading').removeClass('d-none');
             localStorage.removeItem("posSelectedCustomer");
         }
 
@@ -3168,75 +3167,5 @@
                 console.log('[DEBUG] POS real-time order update event:', data);
             });
         }
-
-        // Responsive cart drawer and connection state. This only reflects the
-        // browser connection; it does not create an offline transaction queue.
-        (function () {
-            const cartPanel = document.querySelector('.pos-cart-panel');
-            const cartToggle = document.getElementById('pos-mobile-cart-toggle');
-            const cartScrim = document.getElementById('pos-cart-scrim');
-            const connectionDot = document.getElementById('pos-connection-dot');
-            const connectionLabel = document.getElementById('pos-connection-label');
-            const cartCount = document.getElementById('pos-mobile-cart-count');
-            const cartTotal = document.getElementById('pos-mobile-cart-total');
-
-            function setCartOpen(isOpen) {
-                if (!cartPanel || !cartToggle || !cartScrim) return;
-                cartPanel.classList.toggle('is-open', isOpen);
-                cartScrim.classList.toggle('is-visible', isOpen);
-                cartToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-                cartScrim.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-                document.body.classList.toggle('pos-cart-is-open', isOpen);
-            }
-
-            function syncCartSummary() {
-                if (!cartCount || !cartTotal) return;
-                let count = 0;
-                document.querySelectorAll('#cart .update-Quantity').forEach(function (input) {
-                    count += Number(input.value) || 0;
-                });
-                const totalNode = document.querySelector('#cart .box dt:last-of-type + dd');
-                cartCount.textContent = count;
-                cartTotal.textContent = totalNode ? totalNode.textContent.trim() : '-';
-            }
-
-            function updateConnectionState() {
-                const online = navigator.onLine !== false;
-                if (connectionDot) connectionDot.classList.toggle('is-offline', !online);
-                if (connectionLabel) connectionLabel.textContent = online ? 'Online' : 'Offline';
-            }
-
-            if (cartToggle) cartToggle.addEventListener('click', function () {
-                setCartOpen(!cartPanel.classList.contains('is-open'));
-            });
-            if (cartScrim) cartScrim.addEventListener('click', function () { setCartOpen(false); });
-            document.addEventListener('keydown', function (event) {
-                const target = event.target;
-                const isTyping = target && ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(target.tagName) !== -1;
-
-                if (event.key === 'Escape') setCartOpen(false);
-                if (!isTyping && event.key === '/') {
-                    event.preventDefault();
-                    const search = document.getElementById('search-keyword');
-                    if (search) { search.focus(); search.select(); }
-                }
-            });
-            window.addEventListener('online', updateConnectionState);
-            window.addEventListener('offline', updateConnectionState);
-            document.addEventListener('input', function (event) {
-                if (event.target && event.target.closest('#cart')) syncCartSummary();
-            });
-            $(document).ajaxComplete(function (event, xhr, settings) {
-                if (settings && settings.url && settings.url.indexOf('cart-items') !== -1) {
-                    window.setTimeout(syncCartSummary, 0);
-                }
-            });
-
-            updateConnectionState();
-            syncCartSummary();
-            if ($.fn.tooltip) {
-                $('.pos-icon-button[title]').tooltip({ container: 'body' });
-            }
-        })();
     </script>
 @endpush

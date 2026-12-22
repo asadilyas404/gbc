@@ -73,6 +73,7 @@
             <div class="alert alert-soft-info" id="customer-eta">Choose a branch to see the time.</div>
             @php($showDeliveryFields = old('delivery_type') === 'delivery')
             <div id="delivery-fields" style="{{ $showDeliveryFields ? '' : 'display:none' }}">
+                @include('vendor-views.pos._location_request')
                 <div class="form-group">
                     <label for="cc_address">{{ translate('messages.address') }}</label>
                     @if ($callCenterMapKey)
@@ -412,6 +413,18 @@
             $('#this-call-summary').text(parts.length ? parts.join(' · ') : 'Add phone and branch');
         }
 
+        window.applyCustomerLocation = function (location) {
+            if (!location || typeof window.setCallCenterPin !== 'function') {
+                return;
+            }
+            window.setCallCenterPin(
+                parseFloat(location.latitude),
+                parseFloat(location.longitude),
+                location.address || location.label || ''
+            );
+            updateCallSummary();
+        };
+
         window.fillCallFromPosCustomer = function (customer) {
             if (!customer) return;
             if (customer.phone) $('#cc_customer_phone').val(customer.phone);
@@ -422,6 +435,9 @@
             }
             updateCallSummary();
             saveDraft();
+            if (typeof window.refreshLocationRequestAddresses === 'function') {
+                window.refreshLocationRequestAddresses();
+            }
         };
 
         function resizeCallMap() {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Vendor;
 
 use App\CentralLogics\Helpers;
 use App\Http\Controllers\Controller;
+use App\Models\CustomerAddress;
 use App\Models\CustomerLocationRequest;
 use App\Models\SaleCustomer;
 use App\Models\Order;
@@ -148,5 +149,48 @@ class LocationRequestController extends Controller
                 'longitude' => $locationRequest->received_longitude,
             ] : null,
         ]);
+    }
+
+    public function addresses(Request $request)
+    {
+        $data = $request->validate([
+            'phone' => 'required|string|max:40',
+        ]);
+
+        $locations = CustomerAddress::query()
+            ->whereIn('contact_person_number', $this->phoneVariants($data['phone']))
+            ->latest()
+            ->limit(20)
+            ->get()
+            ->map(function (CustomerAddress $location) {
+                return [
+                    'id' => (string) $location->id,
+                    'label' => $location->label,
+                    'address' => $location->address,
+                    'latitude' => $location->latitude,
+                    'longitude' => $location->longitude,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'locations' => $locations,
+        ]);
+    }
+
+    private function phoneVariants(string $phone): array
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+        $variants = array_filter([$phone, $digits]);
+
+        if (strpos($digits, '968') === 0 && strlen($digits) > 3) {
+            $variants[] = substr($digits, 3);
+            $variants[] = '+' . $digits;
+        } elseif (preg_match('/^[79]\d{7}$/', $digits)) {
+            $variants[] = '968' . $digits;
+            $variants[] = '+968' . $digits;
+        }
+
+        return array_values(array_unique($variants));
     }
 }

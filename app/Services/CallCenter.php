@@ -151,6 +151,7 @@ class CallCenter
         try {
             $response = Http::timeout(config('services.live_server.timeout', 60))
                 ->withToken(config('services.live_server.token'))
+                ->acceptJson()
                 ->withoutVerifying()
                 ->retry(3, 1000)
                 ->post(rtrim(config('services.live_server.url'), '/') . '/branch-day/close', [
@@ -192,6 +193,28 @@ class CallCenter
     {
         try {
             DB::table('call_center_settings')->where('setting_key', 'pending_day_close')->delete();
+        } catch (\Throwable $exception) {
+        }
+    }
+
+    public static function branchDayClosedOn(int $branchId): ?string
+    {
+        try {
+            $value = DB::table('call_center_settings')->where('setting_key', 'branch_day_closed_' . $branchId)->value('setting_value');
+        } catch (\Throwable $exception) {
+            return null;
+        }
+
+        return $value ? (string) $value : null;
+    }
+
+    public static function rememberBranchDayClosed(int $branchId, string $ordersDate): void
+    {
+        try {
+            DB::table('call_center_settings')->updateOrInsert(
+                ['setting_key' => 'branch_day_closed_' . $branchId],
+                ['setting_value' => $ordersDate, 'updated_at' => now()]
+            );
         } catch (\Throwable $exception) {
         }
     }

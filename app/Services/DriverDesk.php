@@ -47,14 +47,21 @@ class DriverDesk
         ]);
     }
 
-    public static function closeDay(int $restaurantId): void
+    public static function closeDay(int $restaurantId): bool
     {
         try {
             $now = now();
+            $ids = [];
             foreach (self::dutyRows($restaurantId) as $driver) {
-                $existing = DB::table('driver_availability')->where('user_id', $driver['id'])->first();
+                $ids[(string) $driver['id']] = $driver['id'];
+            }
+            foreach (DB::table('driver_availability')->where('restaurant_id', $restaurantId)->pluck('user_id') as $userId) {
+                $ids[(string) $userId] = $userId;
+            }
+            foreach ($ids as $userId) {
+                $existing = DB::table('driver_availability')->where('user_id', $userId)->first();
                 if ($existing) {
-                    DB::table('driver_availability')->where('user_id', $driver['id'])->update([
+                    DB::table('driver_availability')->where('user_id', $userId)->update([
                         'restaurant_id' => $restaurantId,
                         'available' => 'N',
                         'last_back_at' => $now,
@@ -62,7 +69,7 @@ class DriverDesk
                     ]);
                 } else {
                     DB::table('driver_availability')->insert([
-                        'user_id' => $driver['id'],
+                        'user_id' => $userId,
                         'restaurant_id' => $restaurantId,
                         'available' => 'N',
                         'last_back_at' => $now,
@@ -71,13 +78,21 @@ class DriverDesk
                 }
                 DB::table('driver_availability_logs')->insert([
                     'id' => CallCenterSchema::nextId('driver_avail_logs_seq'),
-                    'user_id' => $driver['id'],
+                    'user_id' => $userId,
                     'restaurant_id' => $restaurantId,
                     'available' => 'N',
                     'created_at' => $now,
                 ]);
             }
+
+            return true;
         } catch (\Throwable $exception) {
+            \Illuminate\Support\Facades\Log::error('Driver day close failed', [
+                'restaurant_id' => $restaurantId,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return false;
         }
     }
 
@@ -250,9 +265,19 @@ class DriverDesk
         return '';
     }
 
-    public static function myOrders(int $userId, int $restaurantId)
+    public static function branchOrderDate(int $restaurantId): ?string
     {
         $orderDate = DB::table('tbl_soft_branch')->where('branch_id', $restaurantId)->value('orders_date');
+        if (!$orderDate) {
+            return null;
+        }
+
+        return Carbon::parse($orderDate)->toDateString();
+    }
+
+    public static function myOrders(int $userId, int $restaurantId)
+    {
+        $orderDate = self::branchOrderDate($restaurantId);
         if (!$orderDate) {
             return collect();
         }
@@ -264,7 +289,7 @@ class DriverDesk
             ->where('restaurant_id', $restaurantId)
             ->where('driver_employee_id', $userId)
             ->where('order_type', 'delivery')
-            ->where('order_date', $orderDate)
+            ->whereDate('order_date', $orderDate)
             ->whereNotIn('order_status', ['canceled', 'failed', 'refunded'])
             ->orderBy('driver_picked_at')
             ->orderBy('id')
@@ -346,7 +371,7 @@ class DriverDesk
             return [];
         }
 
-        $orderDate = DB::table('tbl_soft_branch')->where('branch_id', $restaurantId)->value('orders_date');
+        $orderDate = self::branchOrderDate($restaurantId);
 
         return Order::query()
             ->where('restaurant_id', $restaurantId)
@@ -355,7 +380,7 @@ class DriverDesk
             ->whereNotNull('driver_picked_at')
             ->whereNotIn('order_status', ['canceled', 'failed', 'refunded'])
             ->when($orderDate, function ($query) use ($orderDate) {
-                $query->where('order_date', $orderDate);
+                $query->whereDate('order_date', $orderDate);
             })
             ->get(['id', 'driver_employee_id', 'driver_picked_at', 'driver_handed_at'])
             ->map(function (Order $order) {

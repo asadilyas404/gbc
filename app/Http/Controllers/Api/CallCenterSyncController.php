@@ -208,12 +208,21 @@ class CallCenterSyncController extends Controller
         }
 
         $currentDate = $branch->orders_date ? Carbon::parse($branch->orders_date)->toDateString() : null;
-        if ($currentDate !== $newDate) {
+        $dateChanged = $currentDate !== $newDate;
+        if ($dateChanged) {
             DB::connection('oracle')->table('tbl_soft_branch')->where('branch_id', $branchId)->update([
                 'orders_date' => Carbon::parse($newDate)->startOfDay(),
                 'updated_at' => now(),
             ]);
-            DriverDesk::closeDay($branchId);
+        }
+        if ($dateChanged || \App\Services\CallCenter::branchDayClosedOn($branchId) !== $newDate) {
+            if (!DriverDesk::closeDay($branchId)) {
+                return response()->json(['success' => false, 'message' => 'Drivers could not be closed.'], 500);
+            }
+            \App\Services\CallCenter::rememberBranchDayClosed($branchId, $newDate);
+            if (\App\Services\CallCenter::branchDayClosedOn($branchId) !== $newDate) {
+                return response()->json(['success' => false, 'message' => 'Drivers could not be closed.'], 500);
+            }
         }
 
         return response()->json(['success' => true]);

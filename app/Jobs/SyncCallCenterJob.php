@@ -30,21 +30,25 @@ class SyncCallCenterJob implements ShouldQueue
             return;
         }
 
-        $this->pushPendingDayClose($branchId);
+        $this->pushBranchDay($branchId);
         $this->pullRequests($branchId);
         $this->pushOutcomes($branchId);
         $this->pullDriverStatus($branchId);
         $this->pushAssignmentLogs($branchId);
     }
 
-    private function pushPendingDayClose(int $branchId): void
+    private function pushBranchDay(int $branchId): void
     {
         $pending = CallCenter::pendingDayClose();
-        if (!$pending) {
+        $current = DB::connection('oracle')->table('tbl_soft_branch')->where('branch_id', $branchId)->value('orders_date');
+        $ordersDate = $pending ?: ($current ? \Carbon\Carbon::parse($current)->toDateString() : null);
+        if (!$ordersDate) {
             return;
         }
-        if (CallCenter::pushBranchDay($branchId, $pending)) {
+        if (CallCenter::pushBranchDay($branchId, $ordersDate)) {
             CallCenter::clearPendingDayClose();
+        } elseif (!$pending) {
+            CallCenter::rememberPendingDayClose($ordersDate);
         }
     }
 

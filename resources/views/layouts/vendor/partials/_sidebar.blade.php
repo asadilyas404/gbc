@@ -93,7 +93,7 @@ use Illuminate\Support\Facades\DB;
                                 <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate sidebar--badge-container">
                                     My deliveries
                                     <span class="badge badge-soft-info badge-pill ml-1" id="driver-delivery-count">
-                                        {{ \App\Models\Order::where('restaurant_id', \App\CentralLogics\Helpers::get_restaurant_id())->where('driver_employee_id', auth('vendor_employee')->id())->where('order_type', 'delivery')->whereNull('driver_handed_at')->count() }}
+                                        {{ \App\Services\DriverDesk::myOrders((int) auth('vendor_employee')->id(), (int) \App\CentralLogics\Helpers::get_restaurant_id())->count() }}
                                     </span>
                                 </span>
                             </a>

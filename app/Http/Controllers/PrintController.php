@@ -2026,6 +2026,7 @@ class PrintController extends Controller
 
         if ($isDateChanging) {
             DriverDesk::closeDay((int) $branchId);
+            CallCenter::rememberBranchDayClosed((int) $branchId, $newDate);
             if (CallCenter::branchSyncsToLive()) {
                 if (CallCenter::pushBranchDay((int) $branchId, $newDate)) {
                     CallCenter::clearPendingDayClose();

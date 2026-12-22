@@ -44,7 +44,22 @@
                                         id="handover_minutes" value="{{ old('handover_minutes', $handoverMinutes) }}" required>
                                 </div>
                             </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="day_start_time">Start of day</label>
+                                    <input type="time" class="form-control" name="day_start_time"
+                                        id="day_start_time" value="{{ old('day_start_time', $dayStartTime) }}" required>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="day_end_time">End of day</label>
+                                    <input type="time" class="form-control" name="day_end_time"
+                                        id="day_end_time" value="{{ old('day_end_time', $dayEndTime) }}" required>
+                                </div>
+                            </div>
                         </div>
+                        <p class="text-muted small">Accepted requests stay on today’s list from the start time until the end time. If the end time is earlier than the start time, the day crosses midnight.</p>
                         <p class="mb-3" id="eta-preview"></p>
                         <button type="submit" class="btn btn--primary">Save times</button>
                     </form>

@@ -24,6 +24,7 @@
         }
     }
     $collect = $order->payment_status === 'paid' ? 0 : (float) $order->order_amount;
+    $whatsapp = \App\Services\CallCenter::whatsappDigits($phone);
 @endphp
 <div class="d-flex justify-content-between align-items-start border-bottom py-3">
     <div>
@@ -31,6 +32,9 @@
             <strong>{{ $name ?: 'Customer' }}</strong>
             @if ($phone)
                 · <a href="tel:{{ $phone }}">{{ $phone }}</a>
+            @endif
+            @if ($whatsapp)
+                · <a class="btn btn-sm btn-success py-0 px-2" href="https://wa.me/{{ $whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
             @endif
         </div>
         @if ($address)

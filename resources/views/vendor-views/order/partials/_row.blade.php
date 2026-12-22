@@ -1,4 +1,4 @@
-<tr class="status-{{ $order['order_status'] }} class-all @if ($order['order_status'] === 'cooking') order-status-cooking @endif" id="order-row-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}">
+<tr class="status-{{ $order['order_status'] }} class-all @if ($order['order_status'] === 'cooking') order-status-cooking @endif" id="order-row-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
     <td class="">
         {{ $key ?? 1 }}
     </td>
@@ -112,6 +112,20 @@
                 </span>
             @endif
         </div>
+    </td>
+    <td class="text-center">
+        @php($deliveryStatus = \App\Services\CallCenter::deliveryStatus($order))
+        @if ($deliveryStatus === '—')
+            <span>-</span>
+        @elseif ($deliveryStatus === 'Handed over')
+            <span class="badge badge-soft-success">{{ $deliveryStatus }}</span>
+        @elseif ($deliveryStatus === 'Picked up')
+            <span class="badge badge-soft-warning">{{ $deliveryStatus }}</span>
+        @elseif ($deliveryStatus === 'Assigned')
+            <span class="badge badge-soft-info">{{ $deliveryStatus }}</span>
+        @else
+            <span class="badge badge-soft-secondary">{{ $deliveryStatus }}</span>
+        @endif
     </td>
     <td class="">
         {{ $order['partner_name'] ?? '-' }}

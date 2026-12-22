@@ -98,7 +98,7 @@ class CallRequestController extends Controller
         session()->forget('editing_order_id');
         session()->put('cart', collect($cartItems)->all());
         session()->put('address', [
-            'contact_person_name' => $orderRequest->customer_name,
+            'contact_person_name' => $orderRequest->customer_name ?: $orderRequest->customer_phone,
             'contact_person_number' => $orderRequest->customer_phone,
             'address_type' => 'delivery',
             'address' => $orderRequest->address,
@@ -122,7 +122,7 @@ class CallRequestController extends Controller
         $placeRequest->merge([
             'order_draft' => 'draft',
             'delivery_type' => $orderRequest->delivery_type ?: 'delivery',
-            'customer_name' => $orderRequest->customer_name,
+            'customer_name' => $orderRequest->customer_name ?: $orderRequest->customer_phone,
             'phone' => $orderRequest->customer_phone,
             'user_id' => $orderRequest->customer_id,
             'partner_id' => $partnerId,

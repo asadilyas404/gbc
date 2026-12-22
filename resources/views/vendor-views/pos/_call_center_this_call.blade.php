@@ -34,7 +34,7 @@
             </div>
             <div class="form-group">
                 <label for="cc_customer_name">{{ translate('Customer Name') }}</label>
-                <input type="text" name="customer_name" id="cc_customer_name" class="form-control" maxlength="191" required value="{{ old('customer_name') }}">
+                <input type="text" name="customer_name" id="cc_customer_name" class="form-control" maxlength="191" value="{{ old('customer_name') }}">
             </div>
             <div class="form-group">
                 <label>Order type</label>
@@ -53,7 +53,7 @@
                     </div>
                     <div class="col-md-4 mb-1">
                         <label for="cc_delivery_type_delivery" class="form-group bg-light d-flex align-items-center gap-2 m-0 delivery_type-selection-box payment-selection-box">
-                            <input type="radio" id="cc_delivery_type_delivery" name="delivery_type" value="delivery" {{ old('delivery_type') === 'delivery' ? 'checked' : '' }}>
+                            <input type="radio" id="cc_delivery_type_delivery" name="delivery_type" value="delivery" {{ !old('delivery_type') || old('delivery_type') === 'delivery' ? 'checked' : '' }}>
                             <span class="input-label m-0">{{ translate('Delivery') }} <br /> {{ translate('توصيل') }}</span>
                         </label>
                     </div>
@@ -71,7 +71,7 @@
                 </select>
             </div>
             <div class="alert alert-soft-info" id="customer-eta">Choose a branch to see the time.</div>
-            @php($showDeliveryFields = old('delivery_type') === 'delivery')
+            @php($showDeliveryFields = !old('delivery_type') || old('delivery_type') === 'delivery')
             <div id="delivery-fields" style="{{ $showDeliveryFields ? '' : 'display:none' }}">
                 @include('vendor-views.pos._location_request')
                 <div class="form-group">
@@ -428,7 +428,11 @@
         window.fillCallFromPosCustomer = function (customer) {
             if (!customer) return;
             if (customer.phone) $('#cc_customer_phone').val(customer.phone);
-            if (customer.name) $('#cc_customer_name').val(customer.name);
+            if (customer.name && String(customer.name) !== String(customer.phone || '')) {
+                $('#cc_customer_name').val(customer.name);
+            } else if (!customer.name || String(customer.name) === String(customer.phone || '')) {
+                $('#cc_customer_name').val('');
+            }
             if (customer.address) $('#cc_address').val(customer.address);
             if (customer.latitude && customer.longitude && typeof window.setCallCenterPin === 'function') {
                 window.setCallCenterPin(parseFloat(customer.latitude), parseFloat(customer.longitude), customer.address || '');

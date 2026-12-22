@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\CentralLogics\Helpers;
 use App\Helpers\ReceiptImageHelper;
+use App\Services\CallCenter;
+use App\Services\DriverDesk;
 use App\Models\AddOn;
 use App\Models\Food;
 use App\Models\OptionsList;
@@ -2021,6 +2023,17 @@ class PrintController extends Controller
                 'kitchen_printer' => $kitchen,
                 'updated_at'      => now()
             ]);
+
+        if ($isDateChanging) {
+            DriverDesk::closeDay((int) $branchId);
+            if (CallCenter::branchSyncsToLive()) {
+                if (CallCenter::pushBranchDay((int) $branchId, $newDate)) {
+                    CallCenter::clearPendingDayClose();
+                } else {
+                    CallCenter::rememberPendingDayClose($newDate);
+                }
+            }
+        }
 
         return response()->json(['success' => true]);
     }

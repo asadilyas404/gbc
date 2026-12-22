@@ -29,6 +29,8 @@ class CallCenterSettingController extends Controller
             'zones' => $zones,
             'preparationMinutes' => $installed ? CallCenter::preparationMinutes() : 20,
             'handoverMinutes' => $installed ? CallCenter::handoverMinutes() : 5,
+            'dayStartTime' => $installed ? CallCenter::dayStartTime() : '00:00',
+            'dayEndTime' => $installed ? CallCenter::dayEndTime() : '00:00',
             'routePrefix' => $routePrefix,
         ]);
     }
@@ -38,10 +40,14 @@ class CallCenterSettingController extends Controller
         $data = $request->validate([
             'preparation_minutes' => 'required|integer|min:0|max:180',
             'handover_minutes' => 'required|integer|min:0|max:60',
+            'day_start_time' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'day_end_time' => ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
         ]);
 
         $this->putSetting('preparation_minutes', $data['preparation_minutes']);
         $this->putSetting('handover_minutes', $data['handover_minutes']);
+        $this->putSetting('day_start_time', substr($data['day_start_time'], 0, 5));
+        $this->putSetting('day_end_time', substr($data['day_end_time'], 0, 5));
 
         Toastr::success('Delivery time settings saved.');
         return back();

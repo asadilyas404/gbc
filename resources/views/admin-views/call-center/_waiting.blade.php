@@ -11,7 +11,7 @@
                 <li class="nav-item">
                     <a class="nav-link cc-request-tab {{ $status === 'accepted' ? 'active' : '' }}" href="#" data-status="accepted">
                         Accepted
-                        <span class="text-muted small font-weight-normal">last 24 hours</span>
+                        <span class="text-muted small font-weight-normal">today</span>
                         <span class="badge badge-soft-success badge-pill ml-1">{{ $counts['accepted'] }}</span>
                     </a>
                 </li>
@@ -49,7 +49,7 @@
                             @endphp
                             <tr class="cc-request-row" data-id="{{ $item->id }}" data-status="{{ $item->status }}">
                                 <td>{{ $item->id }}</td>
-                                <td class="font-weight-bold text-truncate cc-request-name">{{ $item->customer_name }}</td>
+                                <td class="font-weight-bold text-truncate cc-request-name">{{ $item->customer_name ?: $item->customer_phone }}</td>
                                 <td>{{ $item->customer_phone }}</td>
                                 <td class="text-truncate cc-request-branch">{{ optional($item->branch)->branch_name }}</td>
                                 <td>{{ (int) $item->customer_eta_minutes }} min</td>
@@ -88,7 +88,7 @@
             <div class="modal-content border">
                 <div class="modal-header">
                     <div>
-                        <h5 class="modal-title mb-1">#{{ $item->id }} · {{ $item->customer_name }}</h5>
+                        <h5 class="modal-title mb-1">#{{ $item->id }} · {{ $item->customer_name ?: $item->customer_phone }}</h5>
                         <div class="cr-phone">{{ $item->customer_phone }}</div>
                     </div>
                     <div>

@@ -163,18 +163,42 @@ class LocationRequestController extends Controller
             ->limit(20)
             ->get()
             ->map(function (CustomerAddress $location) {
+                $category = trim((string) ($location->address_category ?? ''));
+
                 return [
                     'id' => (string) $location->id,
                     'label' => $location->label,
                     'address' => $location->address,
                     'latitude' => $location->latitude,
                     'longitude' => $location->longitude,
+                    'category' => in_array($category, ['Home', 'Office', 'Other'], true) ? $category : 'Other',
                 ];
             })
             ->values();
 
         return response()->json([
             'locations' => $locations,
+        ]);
+    }
+
+    public function category(Request $request)
+    {
+        $data = $request->validate([
+            'id' => 'required',
+            'category' => 'required|in:Home,Office,Other',
+        ]);
+
+        $location = CustomerAddress::query()->find($data['id']);
+        if (!$location) {
+            return response()->json(['message' => 'Address not found.'], 404);
+        }
+
+        $location->address_category = $data['category'];
+        $location->save();
+
+        return response()->json([
+            'id' => (string) $location->id,
+            'category' => $location->address_category,
         ]);
     }
 

@@ -30,10 +30,22 @@ class SyncCallCenterJob implements ShouldQueue
             return;
         }
 
+        $this->pushPendingDayClose($branchId);
         $this->pullRequests($branchId);
         $this->pushOutcomes($branchId);
         $this->pullDriverStatus($branchId);
         $this->pushAssignmentLogs($branchId);
+    }
+
+    private function pushPendingDayClose(int $branchId): void
+    {
+        $pending = CallCenter::pendingDayClose();
+        if (!$pending) {
+            return;
+        }
+        if (CallCenter::pushBranchDay($branchId, $pending)) {
+            CallCenter::clearPendingDayClose();
+        }
     }
 
     private function pullRequests(int $branchId): void

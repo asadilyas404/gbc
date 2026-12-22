@@ -2,6 +2,7 @@
     data-create-url="{{ route('vendor.pos.location-request.store') }}"
     data-status-url-template="{{ route('vendor.pos.location-request.status', ['locationRequestId' => '__LOCATION_REQUEST_ID__']) }}"
     data-addresses-url="{{ route('vendor.pos.location-request.addresses') }}"
+    data-category-url="{{ route('vendor.pos.location-request.category') }}"
     data-draft-order-id="{{ isset($editingOrder) ? $editingOrder->id : '' }}">
     <div class="d-flex align-items-center justify-content-between flex-wrap">
         <div>
@@ -37,6 +38,8 @@
         const createUrl = $panel.data('create-url');
         const statusUrlTemplate = $panel.data('status-url-template');
         const addressesUrl = $panel.data('addresses-url');
+        const categoryUrl = $panel.data('category-url');
+        const categories = ['Home', 'Office', 'Other'];
         const draftStorageKey = 'pos-location-draft-context:' + window.location.pathname;
         let draftContextId = sessionStorage.getItem(draftStorageKey);
         let activeRequestId = null;
@@ -109,17 +112,45 @@
             }
 
             locations.forEach(function (location) {
-                const label = [location.label, location.address].filter(Boolean).join(' · ') || 'Saved location';
-                const $item = $('<button type="button" class="list-group-item list-group-item-action py-2 px-0 border-0 border-bottom"></button>');
+                const category = categories.indexOf(location.category) !== -1 ? location.category : 'Other';
+                const label = [category, location.label, location.address].filter(Boolean).join(' · ') || 'Saved location';
+                const $row = $('<div class="d-flex align-items-center border-bottom py-1"></div>');
+                const $item = $('<button type="button" class="list-group-item list-group-item-action py-2 px-0 border-0 flex-grow-1"></button>');
+                const $category = $('<select class="form-control form-control-sm ml-2" style="width: 7rem;"></select>');
+                categories.forEach(function (option) {
+                    $category.append($('<option></option>').val(option).text(option));
+                });
+                $category.val(category);
                 $item.text(label);
                 $item.on('click', function () {
                     const coordinates = [location.latitude, location.longitude].filter(Boolean).join(', ');
                     $details
-                        .text([location.label, location.address, coordinates].filter(Boolean).join(' | '))
+                        .text([category, location.label, location.address, coordinates].filter(Boolean).join(' | '))
                         .removeClass('d-none');
                     applyLocation(location);
                 });
-                $savedItems.append($item);
+                $category.on('click', function (event) {
+                    event.stopPropagation();
+                });
+                $category.on('change', function () {
+                    const next = $category.val();
+                    if (!categoryUrl || !location.id) {
+                        return;
+                    }
+                    $.post(categoryUrl, {
+                        _token: '{{ csrf_token() }}',
+                        id: location.id,
+                        category: next
+                    }).done(function () {
+                        location.category = next;
+                        $item.text([next, location.label, location.address].filter(Boolean).join(' · ') || 'Saved location');
+                    }).fail(function () {
+                        $category.val(location.category || category);
+                        toastr.error('The address category could not be saved.');
+                    });
+                });
+                $row.append($item).append($category);
+                $savedItems.append($row);
             });
             $savedList.removeClass('d-none');
         }

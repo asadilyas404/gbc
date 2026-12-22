@@ -1701,6 +1701,7 @@ class OrderController extends Controller
                 'id'             => $order->id,
                 'order_status'   => $order->order_status,
                 'payment_status' => $order->payment_status,
+                'delivery_stamp' => \App\Services\CallCenter::deliveryStamp($order),
                 'updated_at'     => (string) $order->updated_at,
                 'html'           => $cardHtml
             ];

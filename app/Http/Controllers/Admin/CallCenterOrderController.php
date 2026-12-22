@@ -26,18 +26,20 @@ class CallCenterOrderController extends Controller
             $status = 'pending';
         }
         $q = trim(str_replace(['%', '_'], '', (string) $request->query('q', '')));
-        $since = now()->subDay();
+        [$dayStart, $dayEnd] = CallCenter::acceptedWindow();
 
         $pending = OrderRequest::query()->where('status', 'pending')->count();
         $rejected = OrderRequest::query()->where('status', 'rejected')->count();
         $accepted = OrderRequest::query()
             ->where('status', 'accepted')
-            ->where('accepted_at', '>=', $since)
+            ->where('accepted_at', '>=', $dayStart)
+            ->where('accepted_at', '<', $dayEnd)
             ->count();
 
         $requests = OrderRequest::with(['details', 'branch'])->where('status', $status);
         if ($status === 'accepted') {
-            $requests->where('accepted_at', '>=', $since);
+            $requests->where('accepted_at', '>=', $dayStart)
+                ->where('accepted_at', '<', $dayEnd);
         }
         if ($q !== '') {
             $like = '%' . mb_strtoupper($q) . '%';
@@ -357,7 +359,7 @@ class CallCenterOrderController extends Controller
         }
 
         $rules = [
-            'customer_name' => 'required|string|max:191',
+            'customer_name' => 'nullable|string|max:191',
             'customer_phone' => 'required|string|max:30',
             'address' => 'nullable|string|max:500',
             'restaurant_id' => 'required|integer',
@@ -369,7 +371,7 @@ class CallCenterOrderController extends Controller
         ];
 
         $data = $request->validate($rules);
-        $data['customer_name'] = trim($data['customer_name']);
+        $data['customer_name'] = trim((string) ($data['customer_name'] ?? ''));
         $data['customer_phone'] = trim($data['customer_phone']);
         $address = $delivery ? trim((string) ($data['address'] ?? '')) : '';
         $data['address'] = $address === '' ? null : $address;
@@ -412,10 +414,33 @@ class CallCenterOrderController extends Controller
         return $orderRequest;
     }
 
-    private function rememberCustomer(string $name, string $phone, ?string $address): ?int
+    public function storeCustomer(Request $request)
     {
+        $this->assertAgent();
+        $data = $request->validate([
+            'phone' => 'required|string|max:30',
+        ]);
+        $phone = trim($data['phone']);
+        $customerId = $this->rememberCustomer('', $phone, null);
+        if (!$customerId) {
+            return response()->json(['message' => 'The customer could not be saved.'], 422);
+        }
+
+        $customer = SaleCustomer::query()->where('customer_id', $customerId)->first();
+
+        return response()->json([
+            'id' => $customerId,
+            'name' => $customer ? $customer->customer_name : $phone,
+            'phone' => $phone,
+        ]);
+    }
+
+    private function rememberCustomer(?string $name, string $phone, ?string $address): ?int
+    {
+        $name = trim((string) $name);
         $branchId = (int) (config('constants.branch_id') ?: Helpers::get_restaurant_id());
         $customer = SaleCustomer::query()->where('customer_mobile_no', $phone)->first();
+        $created = false;
 
         if (!$customer) {
             if ($branchId < 1) {
@@ -425,23 +450,30 @@ class CallCenterOrderController extends Controller
             $customer = SaleCustomer::create([
                 'customer_code' => SaleCustomer::generateCustomerCode(),
                 'customer_type' => '19148225011030',
-                'customer_name' => $name,
+                'customer_name' => $name !== '' ? $name : $phone,
                 'customer_mobile_no' => $phone,
                 'business_id' => 1,
                 'company_id' => 1,
                 'branch_id' => $branchId,
                 'customer_id' => SaleCustomer::generateCustomerId($branchId),
             ]);
+            $created = true;
         }
 
         $fields = [
-            'customer_name' => $name,
-            'customer_address' => $address,
-            'customer_delivery_address' => $address,
             'customer_whatapp_no' => $phone,
             'is_pushed' => 'N',
             'updated_at' => now(),
         ];
+        if ($name !== '') {
+            $fields['customer_name'] = $name;
+        } elseif ($created) {
+            $fields['customer_name'] = $phone;
+        }
+        if ($address !== null && $address !== '') {
+            $fields['customer_address'] = $address;
+            $fields['customer_delivery_address'] = $address;
+        }
         if ($this->agentId()) {
             $fields['customer_user_id'] = $this->agentId();
         }

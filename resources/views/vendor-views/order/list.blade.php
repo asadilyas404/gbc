@@ -678,6 +678,7 @@
                                 <th class="w-140px">{{ translate('messages.customer_information') }}</th>
                                 <th class="w-100px">{{ translate('messages.total_amount') }}</th>
                                 <th class="w-100px text-center">{{ translate('messages.order_status') }}</th>
+                                <th class="w-100px text-center">Delivery status</th>
                                 <th class="w-100px text-center">{{translate('messages.order_partner')}}</th>
                                 <th class="w-100px text-center">{{ translate('messages.actions') }}</th>
                             </tr>
@@ -1082,8 +1083,9 @@
                                 // Check if status changed
                                 const currentOrderStatus = $existingItem.attr('data-order-status');
                                 const currentPaymentStatus = $existingItem.attr('data-payment-status');
+                                const currentDeliveryStamp = $existingItem.attr('data-delivery-stamp') || '';
 
-                                if (order.order_status !== currentOrderStatus || order.payment_status !== currentPaymentStatus) {
+                                if (order.order_status !== currentOrderStatus || order.payment_status !== currentPaymentStatus || (order.delivery_stamp || '') !== currentDeliveryStamp) {
                                     upsertOrderCard(order.id);
                                 } else {
                                     if (typeof reapplyOrderAlertState === 'function') {

@@ -174,10 +174,16 @@ class CallCenterSchema
             DB::statement("ALTER TABLE driver_order_logs ADD (is_pushed CHAR(1) DEFAULT 'N')");
         }
 
+        if ($this->tableExists('customer_addresses') && !$this->columnExists('customer_addresses', 'address_category')) {
+            DB::statement("ALTER TABLE customer_addresses ADD (address_category VARCHAR2(20) NULL)");
+        }
+
         $now = now();
         foreach ([
             'preparation_minutes' => (string) config('callcenter.preparation_minutes', 20),
             'handover_minutes' => (string) config('callcenter.handover_minutes', 5),
+            'day_start_time' => '00:00',
+            'day_end_time' => '00:00',
         ] as $key => $value) {
             $exists = DB::table('call_center_settings')->where('setting_key', $key)->exists();
             if (!$exists) {

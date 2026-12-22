@@ -6,7 +6,9 @@ use App\CentralLogics\Helpers;
 use App\Models\CallCenterSetting;
 use App\Models\Order;
 use App\Models\OrderRequest;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class CallCenter
 {
@@ -64,6 +66,134 @@ class CallCenter
     public static function handoverMinutes(): int
     {
         return self::minutes('handover_minutes', (int) config('callcenter.handover_minutes', 5));
+    }
+
+    public static function dayStartTime(): string
+    {
+        return self::clock('day_start_time', '00:00');
+    }
+
+    public static function dayEndTime(): string
+    {
+        return self::clock('day_end_time', '00:00');
+    }
+
+    public static function acceptedWindow(): array
+    {
+        $now = now();
+        $start = self::dayStartTime();
+        $end = self::dayEndTime();
+        $startToday = self::atClock($now, $start);
+        $endToday = self::atClock($now, $end);
+
+        if ($start === '00:00' && $end === '00:00') {
+            $from = $now->copy()->startOfDay();
+
+            return [$from, $from->copy()->addDay()];
+        }
+
+        if ($endToday->lte($startToday)) {
+            if ($now->gte($startToday)) {
+                return [$startToday, $endToday->copy()->addDay()];
+            }
+            if ($now->lt($endToday)) {
+                return [$startToday->copy()->subDay(), $endToday];
+            }
+
+            return [$startToday, $endToday->copy()->addDay()];
+        }
+
+        return [$startToday, $endToday];
+    }
+
+    public static function whatsappDigits(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if ($digits === '') {
+            return null;
+        }
+        if (preg_match('/^[79]\d{7}$/', $digits)) {
+            return '968' . $digits;
+        }
+
+        return $digits;
+    }
+
+    public static function deliveryStatus(Order $order): string
+    {
+        if ($order->order_type !== 'delivery') {
+            return '—';
+        }
+        if ($order->driver_handed_at) {
+            return 'Handed over';
+        }
+        if ($order->driver_picked_at) {
+            return 'Picked up';
+        }
+        if ($order->driver_employee_id) {
+            return 'Assigned';
+        }
+
+        return 'Not assigned';
+    }
+
+    public static function deliveryStamp(Order $order): string
+    {
+        return ((int) $order->driver_employee_id) . '|' . (string) $order->driver_picked_at . '|' . (string) $order->driver_handed_at;
+    }
+
+    public static function pushBranchDay(int $branchId, string $ordersDate): bool
+    {
+        if (!self::branchSyncsToLive()) {
+            return true;
+        }
+
+        try {
+            $response = Http::timeout(config('services.live_server.timeout', 60))
+                ->withToken(config('services.live_server.token'))
+                ->withoutVerifying()
+                ->retry(3, 1000)
+                ->post(rtrim(config('services.live_server.url'), '/') . '/branch-day/close', [
+                    'branch_id' => $branchId,
+                    'orders_date' => $ordersDate,
+                ]);
+        } catch (\Throwable $exception) {
+            return false;
+        }
+
+        $body = $response->json();
+
+        return $response->successful() && is_array($body) && ($body['success'] ?? false) === true;
+    }
+
+    public static function rememberPendingDayClose(string $ordersDate): void
+    {
+        try {
+            DB::table('call_center_settings')->updateOrInsert(
+                ['setting_key' => 'pending_day_close'],
+                ['setting_value' => $ordersDate, 'updated_at' => now()]
+            );
+        } catch (\Throwable $exception) {
+        }
+    }
+
+    public static function pendingDayClose(): ?string
+    {
+        try {
+            $value = DB::table('call_center_settings')->where('setting_key', 'pending_day_close')->value('setting_value');
+        } catch (\Throwable $exception) {
+            return null;
+        }
+
+        return $value ? (string) $value : null;
+    }
+
+    public static function clearPendingDayClose(): void
+    {
+        try {
+            DB::table('call_center_settings')->where('setting_key', 'pending_day_close')->delete();
+        } catch (\Throwable $exception) {
+        }
     }
 
     /**
@@ -303,5 +433,26 @@ class CallCenter
         }
 
         return max(0, (int) $stored);
+    }
+
+    private static function clock(string $key, string $default): string
+    {
+        try {
+            $stored = CallCenterSetting::query()->where('setting_key', $key)->value('setting_value');
+        } catch (\Throwable $exception) {
+            return $default;
+        }
+        if (!is_string($stored) || !preg_match('/^\d{2}:\d{2}$/', $stored)) {
+            return $default;
+        }
+
+        return $stored;
+    }
+
+    private static function atClock(Carbon $now, string $clock): Carbon
+    {
+        $parts = explode(':', $clock);
+
+        return $now->copy()->setTime((int) $parts[0], (int) ($parts[1] ?? 0), 0);
     }
 }

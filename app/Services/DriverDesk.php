@@ -47,6 +47,40 @@ class DriverDesk
         ]);
     }
 
+    public static function closeDay(int $restaurantId): void
+    {
+        try {
+            $now = now();
+            foreach (self::dutyRows($restaurantId) as $driver) {
+                $existing = DB::table('driver_availability')->where('user_id', $driver['id'])->first();
+                if ($existing) {
+                    DB::table('driver_availability')->where('user_id', $driver['id'])->update([
+                        'restaurant_id' => $restaurantId,
+                        'available' => 'N',
+                        'last_back_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    DB::table('driver_availability')->insert([
+                        'user_id' => $driver['id'],
+                        'restaurant_id' => $restaurantId,
+                        'available' => 'N',
+                        'last_back_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+                DB::table('driver_availability_logs')->insert([
+                    'id' => CallCenterSchema::nextId('driver_avail_logs_seq'),
+                    'user_id' => $driver['id'],
+                    'restaurant_id' => $restaurantId,
+                    'available' => 'N',
+                    'created_at' => $now,
+                ]);
+            }
+        } catch (\Throwable $exception) {
+        }
+    }
+
     public static function onDuty(int $restaurantId): array
     {
         $drivers = self::dutyRows($restaurantId);
@@ -312,12 +346,17 @@ class DriverDesk
             return [];
         }
 
+        $orderDate = DB::table('tbl_soft_branch')->where('branch_id', $restaurantId)->value('orders_date');
+
         return Order::query()
             ->where('restaurant_id', $restaurantId)
             ->where('order_type', 'delivery')
             ->whereIn('driver_employee_id', $driverIds)
             ->whereNotNull('driver_picked_at')
             ->whereNotIn('order_status', ['canceled', 'failed', 'refunded'])
+            ->when($orderDate, function ($query) use ($orderDate) {
+                $query->where('order_date', $orderDate);
+            })
             ->get(['id', 'driver_employee_id', 'driver_picked_at', 'driver_handed_at'])
             ->map(function (Order $order) {
                 return [

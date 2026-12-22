@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\DriverDesk;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -191,6 +192,31 @@ class CallCenterSyncController extends Controller
         }
 
         return response()->json(['success' => true, 'applied' => $applied]);
+    }
+
+    public function closeBranchDay(Request $request)
+    {
+        $data = $request->validate([
+            'branch_id' => 'required|integer',
+            'orders_date' => 'required|date',
+        ]);
+        $branchId = (int) $data['branch_id'];
+        $newDate = Carbon::parse($data['orders_date'])->toDateString();
+        $branch = DB::connection('oracle')->table('tbl_soft_branch')->where('branch_id', $branchId)->first();
+        if (!$branch) {
+            return response()->json(['success' => false, 'message' => 'Branch not found.'], 404);
+        }
+
+        $currentDate = $branch->orders_date ? Carbon::parse($branch->orders_date)->toDateString() : null;
+        if ($currentDate !== $newDate) {
+            DB::connection('oracle')->table('tbl_soft_branch')->where('branch_id', $branchId)->update([
+                'orders_date' => Carbon::parse($newDate)->startOfDay(),
+                'updated_at' => now(),
+            ]);
+            DriverDesk::closeDay($branchId);
+        }
+
+        return response()->json(['success' => true]);
     }
 
     private function idList($value): array

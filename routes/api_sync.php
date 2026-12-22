@@ -38,6 +38,7 @@ Route::middleware('validate.api.token')->group(function () {
     Route::get('/driver-status/get-data', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'getDriverStatus']);
     Route::post('/driver-status/update-sync-state', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'updateDriverCursor']);
     Route::post('/driver-logs/push', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'pushDriverLogs']);
+    Route::post('/branch-day/close', [\App\Http\Controllers\Api\CallCenterSyncController::class, 'closeBranchDay']);
 
     Route::get('/whatsapp-logs/send-data', [\App\Http\Controllers\Api\WhatsappLogsSyncController::class, 'sendData']);
     Route::post('/whatsapp-logs/sync-bulk', [\App\Http\Controllers\Api\WhatsappLogsSyncController::class, 'syncBulk']);

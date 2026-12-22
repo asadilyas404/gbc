@@ -35,6 +35,7 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
             Route::get('requests', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'waiting'])->name('waiting');
             Route::get('quote', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'quote'])->name('quote');
             Route::get('customers', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'customers'])->name('customers');
+            Route::post('customers', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'storeCustomer'])->name('customers.store');
             Route::post('requests', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'store'])->name('store');
             Route::post('requests/{id}/cancel', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'cancel'])->name('cancel');
             Route::post('requests/{id}/reassign', [\App\Http\Controllers\Admin\CallCenterOrderController::class, 'reassign'])->name('reassign');
@@ -80,6 +81,7 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
                 Route::post('customer-store', 'POSController@customer_store')->name('customer-store');
                 Route::post('location-request', 'LocationRequestController@store')->name('location-request.store');
                 Route::get('location-request/addresses', 'LocationRequestController@addresses')->name('location-request.addresses');
+                Route::post('location-request/addresses/category', 'LocationRequestController@category')->name('location-request.category');
                 Route::get('location-request/{locationRequestId}', 'LocationRequestController@status')->name('location-request.status');
                 Route::get('data', 'POSController@extra_charge')->name('extra_charge');
 

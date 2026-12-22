@@ -1986,7 +1986,7 @@
 
         $('.js-data-example-ajax').select2({
             ajax: {
-                url: '{{ route('vendor.pos.customers') }}',
+                url: '{{ !empty($callCenterMode) ? route('vendor.call-center.customers') : route('vendor.pos.customers') }}',
                 data: function(params) {
                     return {
                         q: params.term,
@@ -1994,9 +1994,24 @@
                     };
                 },
                 processResults: function(data) {
+                    @if (!empty($callCenterMode))
+                    return {
+                        results: (data || []).map(function(row) {
+                            const phone = row.phone || '';
+                            const name = row.name && row.name !== phone ? row.name : phone;
+                            return {
+                                id: row.id,
+                                text: name + ' (' + phone + ')',
+                                name: row.name,
+                                phone: phone
+                            };
+                        })
+                    };
+                    @else
                     return {
                         results: data
                     };
+                    @endif
                 },
                 __port: function(params, success, failure) {
                     let $request = $.ajax(params);
@@ -2006,6 +2021,22 @@
                     return $request;
                 }
             }
+            @if (!empty($callCenterMode))
+            ,
+            escapeMarkup: function(markup) {
+                return markup;
+            },
+            language: {
+                noResults: function() {
+                    const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
+                    const digits = term.replace(/\D+/g, '');
+                    if (digits.length >= 7) {
+                        return 'No customer found. <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">Add new</button>';
+                    }
+                    return 'No results found';
+                }
+            }
+            @endif
         });
 
         @if(isset($draftCustomer) && $draftCustomer)
@@ -2135,9 +2166,46 @@
 
         @if (!empty($callCenterMode))
         const CALL_CUSTOMERS_URL = @json(route('vendor.call-center.customers'));
+        const CALL_CUSTOMER_STORE_URL = @json(route('vendor.call-center.customers.store'));
+
+        $(document).on('click', '.cc-add-customer', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const phone = String($(this).data('phone') || '').trim();
+            if (!phone) {
+                return;
+            }
+            const $button = $(this);
+            $button.prop('disabled', true);
+            $.post(CALL_CUSTOMER_STORE_URL, {
+                _token: '{{ csrf_token() }}',
+                phone: phone
+            }).done(function (customer) {
+                const label = (customer.name || customer.phone) + ' (' + customer.phone + ')';
+                const option = new Option(label, customer.id, true, true);
+                $('#customer').append(option).trigger('change');
+                storeCustomerDetails(customer.id, label);
+                if (typeof window.fillCallFromPosCustomer === 'function') {
+                    window.fillCallFromPosCustomer({
+                        name: customer.name === customer.phone ? '' : customer.name,
+                        phone: customer.phone
+                    });
+                }
+                $('#customer').select2('close');
+            }).fail(function (xhr) {
+                const message = xhr.responseJSON && xhr.responseJSON.message
+                    ? xhr.responseJSON.message
+                    : 'The customer could not be saved.';
+                toastr.error(message);
+            }).always(function () {
+                $button.prop('disabled', false);
+            });
+        });
 
         function applyPosCustomerToCall(data) {
-            const parsed = parseCustomerData(data && data.id, data && data.text);
+            const parsed = (data && data.phone)
+                ? { id: data.id, name: data.name || '', phone: data.phone }
+                : parseCustomerData(data && data.id, data && data.text);
             if (!parsed || !parsed.phone || typeof window.fillCallFromPosCustomer !== 'function') {
                 $('#cc_customer_phone, #cc_customer_name').val('');
                 $('#cc_customer_phone').trigger('input');
@@ -2355,7 +2423,7 @@
                     $('#customer').select2('destroy');
                     $('.js-data-example-ajax').select2({
                         ajax: {
-                            url: '{{ route('vendor.pos.customers') }}',
+                            url: '{{ !empty($callCenterMode) ? route('vendor.call-center.customers') : route('vendor.pos.customers') }}',
                             data: function(params) {
                                 return {
                                     q: params.term,
@@ -2363,9 +2431,24 @@
                                 };
                             },
                             processResults: function(data) {
+                                @if (!empty($callCenterMode))
+                                return {
+                                    results: (data || []).map(function(row) {
+                                        const phone = row.phone || '';
+                                        const name = row.name && row.name !== phone ? row.name : phone;
+                                        return {
+                                            id: row.id,
+                                            text: name + ' (' + phone + ')',
+                                            name: row.name,
+                                            phone: phone
+                                        };
+                                    })
+                                };
+                                @else
                                 return {
                                     results: data
                                 };
+                                @endif
                             },
                             __port: function(params, success, failure) {
                                 let $request = $.ajax(params);
@@ -2374,6 +2457,22 @@
                                 return $request;
                             }
                         }
+                        @if (!empty($callCenterMode))
+                        ,
+                        escapeMarkup: function(markup) {
+                            return markup;
+                        },
+                        language: {
+                            noResults: function() {
+                                const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
+                                const digits = term.replace(/\D+/g, '');
+                                if (digits.length >= 7) {
+                                    return 'No customer found. <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">Add new</button>';
+                                }
+                                return 'No results found';
+                            }
+                        }
+                        @endif
                     });
 
                     $('#customer').off('select2:select change').on('select2:select', function(e) {

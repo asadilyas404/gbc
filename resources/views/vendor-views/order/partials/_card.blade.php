@@ -1,4 +1,4 @@
-<div class="col-md-6 col-xl-4 p-2" id="order-card-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}">
+<div class="col-md-6 col-xl-4 p-2" id="order-card-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
     @php
         $authId = auth('vendor')->id() ?? auth('vendor_employee')->id();
     @endphp
@@ -67,6 +67,10 @@
             <div class="text-muted">
                 <strong>{{ translate('messages.order_type') }}:</strong>
                 {{ $order->order_type ?? '-' }}
+            </div>
+            <div class="text-muted">
+                <strong>Delivery status:</strong>
+                {{ \App\Services\CallCenter::deliveryStatus($order) }}
             </div>
             <!-- Amount -->
             <div class="d-flex justify-content-between align-items-center mb-2">

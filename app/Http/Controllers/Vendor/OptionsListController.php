@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Models\OptionsList;
+use App\Models\Category;
+use App\Services\OptionAddonAssignment;
 use App\Models\AddOn;
 use App\Models\Translation;
 use Illuminate\Http\Request;
@@ -13,6 +15,40 @@ use Brian2694\Toastr\Facades\Toastr;
 
 class OptionsListController extends Controller
 {
+    public function bulkAddon()
+    {
+        $addons = AddOn::active()->orderBy('name')->get(['id', 'name']);
+        $options = OptionsList::orderBy('name')->get(['id', 'name', 'status']);
+        $categories = Category::orderBy('name')->get(['id', 'name', 'parent_id'])->keyBy('id');
+        $links = DB::table('food_option_addons')->get(['option_list_id', 'addon_id'])
+            ->groupBy('option_list_id')->map(fn ($rows) => $rows->pluck('addon_id')->map(fn ($id) => (int) $id));
+        $usage = DB::table('variation_options as vo')
+            ->join('food as f', 'f.id', '=', 'vo.food_id')
+            ->join('variations as v', 'v.id', '=', 'vo.variation_id')
+            ->whereNotNull('vo.options_list_id')
+            ->get(['vo.options_list_id', 'f.category_id', 'f.name', 'v.link_addons'])
+            ->groupBy('options_list_id');
+
+        return view('vendor-views.options-list.bulk-addon', compact('addons', 'options', 'categories', 'links', 'usage'));
+    }
+
+    public function assignAddon(Request $request, OptionAddonAssignment $assignment)
+    {
+        $request->validate(['option_ids' => 'required|string|json']);
+        $data = validator([
+            'addon_id' => $request->input('addon_id'),
+            'ids' => json_decode($request->input('option_ids'), true),
+        ], [
+            'addon_id' => 'required|integer|min:1',
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'required|integer|min:1|distinct',
+        ])->validate();
+
+        $added = $assignment->assign((int) $data['addon_id'], $data['ids']);
+        Toastr::success(translate('New option links') . ': ' . $added);
+        return redirect()->route('vendor.options-list.bulk-addon', ['addon_id' => $data['addon_id']]);
+    }
+
     public function index(Request $request)
     {
         $key = $request->filled('search')

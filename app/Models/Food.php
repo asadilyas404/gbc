@@ -375,7 +375,10 @@ class Food extends Model
                         $addonIdsByOption = $this->addonIdsByOptionList($optionListIds->all());
 
                         foreach ($variations as &$variation) {
-                            foreach ($variation['values'] ?? [] as &$option) {
+                            if (!is_array($variation['values'] ?? null)) {
+                                continue;
+                            }
+                            foreach ($variation['values'] as &$option) {
                                 if (isset($option['options_list_id'])) {
                                     $mappedAddonIds = $addonIdsByOption[(int) $option['options_list_id']] ?? null;
                                     $option['addon_ids'] = $mappedAddonIds ?? (array) ($option['addon_ids'] ?? []);

@@ -66,12 +66,14 @@
 
 
                                     <div class="media-body">
-                                        <h5 class="text-hover-primary mb-0">{{ Str::limit($cartItem['name'], 10) }}</h5>
-                                        <small>{{ Str::limit($cartItem['variant'], 20) }}</small>
+                                        <h5 class="text-hover-primary mb-0">{{ Str::limit($cartItem['name'], 32) }}</h5>
+                                        <small>{{ Str::limit($cartItem['variant'], 40) }}</small>
                                     </div>
                                 </td>
                                 <td class="align-items-center text-center">
-                                    <label>
+                                    <div class="pos-quantity-control" aria-label="{{ translate('messages.qty') }}">
+                                        <button type="button" class="pos-cart-qty-btn" data-action="decrease"
+                                            @if(isset($editingOrder)) disabled @endif aria-label="Decrease quantity">−</button>
                                         <input type="number" data-key="{{ $key }}"
                                             @if(isset($editingOrder)) readonly @endif
                                             data-value="{{ $cartItem['quantity'] }}"
@@ -80,7 +82,9 @@
                                             class="w-50px text-center rounded border  update-Quantity"
                                             value="{{ $cartItem['quantity'] }}" min="1"
                                             max="{{ $cartItem['maximum_cart_quantity'] ?? '9999999999' }}">
-                                    </label>
+                                        <button type="button" class="pos-cart-qty-btn" data-action="increase"
+                                            @if(isset($editingOrder)) disabled @endif aria-label="Increase quantity">+</button>
+                                    </div>
                                 </td>
                                 <td class="text-center px-0 py-1">
                                     <div class="btn">
@@ -170,6 +174,7 @@ if (isset($cart['paid'])) {
     <input type="hidden" name="location_request_id" id="location_request_id" value="{{ session('pos_location_request_id', '') }}">
     <input type="hidden" name="partner_id" id="partner_id" value="{{ $orderPartner ?? '' }}">
     <div class="box p-3">
+        <div class="pos-order-summary-heading">Order summary</div>
         <dl class="row">
 
             <dt class="col-6 font-regular">{{ translate('messages.addon') }}:</dt>
@@ -370,20 +375,14 @@ if (isset($cart['paid'])) {
         @endif --}}
         <div class="row button--bottom-fixed g-1 bg-white">
             @if (empty($callCenterMode))
-                <div class="col-sm-6">
+                <div class="col-12">
                     <button type="button" data-toggle="modal" id="orderFinalModal_btn"
                         @if($saleError || ($extraDiscountEnabled && $extraDiscountError)) disabled @endif
                         class="btn btn--primary btn-sm btn-block">{{ translate('proceed') }} </button>
                 </div>
-                <div class="col-sm-6">
-                    <a href="#" class="btn btn--reset btn-sm btn-block empty-Cart">{{ translate('New_Order') }}</a>
-                </div>
             @else
-                <div class="col-sm-6">
+                <div class="col-12">
                     <button type="button" class="btn btn--primary btn-sm btn-block" data-toggle="modal" data-target="#this-call-modal">This call</button>
-                </div>
-                <div class="col-sm-6">
-                    <a href="#" class="btn btn--reset btn-sm btn-block empty-Cart">Clear cart</a>
                 </div>
             @endif
         </div>

@@ -11,7 +11,6 @@ use App\Models\Food;
 use App\Models\Review;
 use App\Models\Category;
 use App\Models\Variation;
-use App\Models\AddOn;
 use App\Models\Translation;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
@@ -310,7 +309,6 @@ class FoodController extends Controller
                             $VariationOption->save();
                         }
                     }
-                    $this->syncVariationAddons($variation);
                 }
             } else {
                 foreach (array_values($request->options) as $key => $option) {
@@ -351,7 +349,6 @@ class FoodController extends Controller
                             );
                         }
                     }
-                    $this->syncVariationAddons($variation);
                 }
             }
         } else {
@@ -849,7 +846,6 @@ class FoodController extends Controller
                         );
                     }
                 }
-                $this->syncVariationAddons($variation);
             }
         }
         if ($request->removedVariationOptionIDs && is_string($request->removedVariationOptionIDs)) {
@@ -1602,88 +1598,6 @@ class FoodController extends Controller
 
         Toastr::success(translate('Partner prices copied successfully') . ". Foods: {$foodsUpdated}, Option prices: {$optionsUpdated}");
         return back();
-    }
-
-    /**
-     * Link every active add-on to every option in a variation when the
-     * variation-level Link Addons flag is enabled.
-     */
-    private function syncVariationAddons(Variation $variation): void
-    {
-        $optionListIds = VariationOption::where('variation_id', $variation->id)
-            ->whereNotNull('options_list_id')
-            ->pluck('options_list_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->all();
-
-        if (empty($optionListIds)) {
-            return;
-        }
-
-        DB::table('food_option_addons')
-            ->whereIn('option_list_id', $optionListIds)
-            ->delete();
-
-        if (!$variation->link_addons) {
-            return;
-        }
-
-        $addonIds = AddOn::active()->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
-
-        if (empty($addonIds)) {
-            return;
-        }
-
-        $timestamp = now();
-        $variationAddonRows = [];
-        foreach ($optionListIds as $optionListId) {
-            foreach ($addonIds as $addonId) {
-                $variationAddonRows[] = [
-                    'option_list_id' => $optionListId,
-                    'addon_id' => $addonId,
-                    'created_at' => $timestamp,
-                    'updated_at' => $timestamp,
-                ];
-            }
-        }
-
-        foreach (array_chunk($variationAddonRows, 500) as $chunk) {
-        DB::table('food_option_addons')->insert($chunk);
-        }
-
-        // Keep the legacy option-list mapping synchronized for compatibility.
-        // POS authorization is based on food_option_addons.
-        $existingKeys = DB::table('options_list_addons')
-            ->whereIn('options_list_id', $optionListIds)
-            ->whereIn('addon_id', $addonIds)
-            ->get(['options_list_id', 'addon_id'])
-            ->mapWithKeys(fn ($row) => [((int) $row->options_list_id) . ':' . ((int) $row->addon_id) => true]);
-
-        $optionListAddonRows = [];
-        foreach ($optionListIds as $optionListId) {
-            foreach ($addonIds as $addonId) {
-                $key = $optionListId . ':' . $addonId;
-                if ($existingKeys->has($key)) {
-                    continue;
-                }
-
-                $optionListAddonRows[] = [
-                    'options_list_id' => $optionListId,
-                    'addon_id' => $addonId,
-                    'created_at' => $timestamp,
-                    'updated_at' => $timestamp,
-                ];
-            }
-        }
-
-        foreach (array_chunk($optionListAddonRows, 500) as $chunk) {
-            DB::table('options_list_addons')->insert($chunk);
-        }
     }
 
     private function normalizePartnerPriceInput(Request $request)

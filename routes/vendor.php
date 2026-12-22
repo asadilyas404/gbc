@@ -278,6 +278,8 @@ Route::group(['namespace' => 'Vendor', 'as' => 'vendor.'], function () {
         });
 
         Route::group(['prefix' => 'options-list', 'as' => 'options-list.', 'middleware' => ['module:options_list', 'subscription:addon']], function () {
+            Route::get('bulk-addon', 'OptionsListController@bulkAddon')->name('bulk-addon');
+            Route::post('bulk-addon', 'OptionsListController@assignAddon')->name('assign-addon');
             Route::get('add-new', 'OptionsListController@index')->name('add-new');
             Route::post('store', 'OptionsListController@store')->name('store');
             Route::get('edit/{id}', 'OptionsListController@edit')->name('edit');

@@ -8,9 +8,12 @@
 @section('content')
     <div class="content container-fluid">
         <!-- Page Header -->
-        <div class="page-header">
+        <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
             <h1 class="page-header-title"><i class="tio-add-circle-outlined"></i> {{ translate('messages.add_new_option') }}
             </h1>
+            <a href="{{ route('vendor.options-list.bulk-addon') }}" class="btn btn-primary btn-sm">
+                {{ translate('Assign add-on to options') }}
+            </a>
         </div>
         <!-- End Page Header -->
         <div class="card">

@@ -6711,4 +6711,6 @@
   'You_can_not_edit_your_own_info' => 'You can not edit your own info',
   'Forbidden' => 'Forbidden',
   'Pin the customer on the map.' => 'Pin the customer on the map.',
+  'Assign add-on to options' => 'Assign add-on to options',
+  'No matching options' => 'No matching options',
 );

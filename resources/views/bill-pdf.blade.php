@@ -457,7 +457,12 @@
                         {{-- Variation add-ons --}}
                         @if (isset($variation['addons']) && count($variation['addons']) > 0)
                             @foreach (collect($variation['addons'])->groupBy(fn ($addon) => $addon['option_id'] ?? '__legacy__') as $optionAddons)
-                                @php($optionHeading = collect($optionAddons)->pluck('option_name')->filter()->first())
+                                @php
+                                    $optionHeading = collect($optionAddons)
+                                        ->pluck('option_name')
+                                        ->filter()
+                                        ->first();
+                                @endphp
                                 @if ($optionHeading)
                                     <tr>
                                         <td colspan="4" class="addon-line"><strong>{{ $optionHeading }}</strong></td>

@@ -74,8 +74,17 @@ class SyncCallCenterJob implements ShouldQueue
             $details[(string) $detail['order_request_id']][] = $detail;
         }
 
+        $receivedNewRequest = false;
         foreach ($requests as $request) {
-            $this->applyRequest($request, $details[(string) $request['id']] ?? [], $branchId);
+            $receivedNewRequest = $this->applyRequest(
+                $request,
+                $details[(string) $request['id']] ?? [],
+                $branchId
+            ) || $receivedNewRequest;
+        }
+
+        if ($receivedNewRequest) {
+            CallCenter::notifyBranch($branchId);
         }
 
         if (!empty($response['cursor'])) {
@@ -86,16 +95,18 @@ class SyncCallCenterJob implements ShouldQueue
         }
     }
 
-    private function applyRequest(array $request, array $details, int $branchId): void
+    private function applyRequest(array $request, array $details, int $branchId): bool
     {
         $local = DB::connection('oracle')->table('order_requests')->where('id', $request['id'])->first();
         if ($local && in_array(trim((string) $local->status), ['accepted', 'rejected'], true)) {
             if ($this->sameMoment($local->created_at, $request['created_at'] ?? null)) {
-                return;
+                return false;
             }
             $this->moveAside($local);
             $local = null;
         }
+
+        $isNewRequest = $local === null;
 
         if ((int) $request['restaurant_id'] !== $branchId) {
             if ($local && $local->status === 'pending') {
@@ -103,7 +114,7 @@ class SyncCallCenterJob implements ShouldQueue
                 DB::connection('oracle')->table('order_requests')->where('id', $request['id'])->delete();
             }
 
-            return;
+            return false;
         }
 
         $row = $this->only($request, [
@@ -144,6 +155,8 @@ class SyncCallCenterJob implements ShouldQueue
             }
             DB::connection('oracle')->table('order_request_details')->insert($detailRow);
         }
+
+        return $isNewRequest;
     }
 
     private function pushOutcomes(int $branchId): void

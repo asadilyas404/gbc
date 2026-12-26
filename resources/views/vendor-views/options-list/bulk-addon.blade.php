@@ -54,6 +54,11 @@
             </div>
             <p class="text-muted mb-2">{{ __('Switch each option on or off, then save. Changing filters keeps your edits.') }}</p>
             <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                <button type="button" id="bulk-toggle" class="btn btn-outline-primary" disabled
+                    data-on="{{ __('Toggle all on') }}" data-off="{{ __('Toggle all off') }}"
+                    title="{{ __('Only visible options will change') }}">
+                    {{ __('Toggle all on') }}
+                </button>
                 <span aria-live="polite">
                     {{ __('Linked') }}: <strong id="bulk-count">0</strong> &middot;
                     {{ __('To add') }}: <strong id="bulk-add">0</strong> &middot;
@@ -101,12 +106,14 @@
                             @endif
                         </td>
                         <td>
-                            <label class="toggle-switch toggle-switch-sm mb-0">
-                                <input type="checkbox" role="switch" class="toggle-switch-input"
-                                    id="option-{{ $option->id }}" value="{{ $option->id }}" disabled>
-                                <span class="toggle-switch-label"><span class="toggle-switch-indicator"></span></span>
-                            </label>
-                            <span data-dirty class="badge badge-soft-info" hidden>{{ __('Changed') }}</span>
+                            <div class="d-inline-flex flex-column align-items-center">
+                                <label class="toggle-switch toggle-switch-sm mb-0">
+                                    <input type="checkbox" role="switch" class="toggle-switch-input"
+                                        id="option-{{ $option->id }}" value="{{ $option->id }}" disabled>
+                                    <span class="toggle-switch-label"><span class="toggle-switch-indicator"></span></span>
+                                </label>
+                                <span data-dirty class="badge badge-soft-info mt-1" hidden>{{ __('Changed') }}</span>
+                            </div>
                         </td>
                     </tr>
                 @endforeach
@@ -126,6 +133,7 @@
     const category = form.querySelector('#bulk-category');
     const search = form.querySelector('#bulk-search');
     const save = form.querySelector('#bulk-save');
+    const toggle = form.querySelector('#bulk-toggle');
     const view = form.querySelector('#bulk-view');
     const body = form.querySelector('tbody');
     const empty = form.querySelector('#bulk-empty');
@@ -138,6 +146,7 @@
     }));
     let current = '';
     const changed = item => item.box.checked !== item.original;
+    const visibleOptions = () => rows.filter(item => !item.row.hidden && !item.box.disabled);
 
     function refresh() {
         const term = search.value.trim().toLowerCase();
@@ -157,6 +166,10 @@
             if (!row.hidden) visible++;
         }
         empty.hidden = visible > 0;
+        const targets = visibleOptions();
+        const allOn = targets.length > 0 && targets.every(item => item.box.checked);
+        toggle.disabled = !targets.length;
+        toggle.textContent = (allOn ? toggle.dataset.off : toggle.dataset.on) + ' (' + targets.length + ')';
         form.querySelector('#bulk-count').textContent = linked;
         form.querySelector('#bulk-add').textContent = changes.add.length;
         form.querySelector('#bulk-remove').textContent = changes.remove.length;
@@ -185,6 +198,13 @@
         refresh();
     }
 
+    toggle.addEventListener('click', () => {
+        // Take a snapshot before the Unsaved changes filter can hide reverted rows.
+        const targets = visibleOptions();
+        const turnOn = targets.some(item => !item.box.checked);
+        targets.forEach(item => item.box.checked = turnOn);
+        refresh();
+    });
     body.addEventListener('change', refresh);
     search.addEventListener('input', refresh);
     view.addEventListener('change', refresh);

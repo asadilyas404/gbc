@@ -6713,4 +6713,5 @@
   'Pin the customer on the map.' => 'Pin the customer on the map.',
   'Assign add-on to options' => 'Assign add-on to options',
   'No matching options' => 'No matching options',
+  'Whatsapp_Settings' => 'Whatsapp Settings',
 );

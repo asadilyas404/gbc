@@ -12,7 +12,7 @@
             <h1 class="page-header-title"><i class="tio-add-circle-outlined"></i> {{ translate('messages.add_new_option') }}
             </h1>
             <a href="{{ route('vendor.options-list.bulk-addon') }}" class="btn btn-primary btn-sm">
-                {{ translate('Assign add-on to options') }}
+                {{ translate('Assign or remove add-ons') }}
             </a>
         </div>
         <!-- End Page Header -->

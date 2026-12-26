@@ -65,6 +65,41 @@ class OptionAddonAssignmentTest extends TestCase
         $this->assertSame([], $values[2]['addon_ids']);
     }
 
+    public function test_remove_only_unlinks_selected_pairs_and_does_not_restore_stale_ids()
+    {
+        $service = new OptionAddonAssignment();
+        $service->assign(2, [10, 11, 12]);
+        DB::statement('CREATE TABLE options_list_addons (options_list_id INTEGER, addon_id INTEGER)');
+        DB::statement('INSERT INTO options_list_addons VALUES (11,2)');
+        $this->assertSame(2, $service->remove(2, [10, 11]));
+        $this->assertSame(0, $service->remove(2, [10, 11]));
+        $this->assertTrue(DB::table('add_ons')->where('id', 2)->exists());
+        $food = new Food();
+        $food->setRelation('newVariations', collect())->setRelation('newVariationOptions', collect());
+        $json = '[{"values":[{"options_list_id":10},{"options_list_id":11,"addon_ids":[2]},{"options_list_id":12}]}]';
+        $values = json_decode($food->getVariationsAttribute($json), true)[0]['values'];
+        $this->assertSame([[1], [], [2]], array_column($values, 'addon_ids'));
+    }
+
+    public function test_inactive_addon_can_be_unlinked()
+    {
+        DB::statement('INSERT INTO food_option_addons VALUES (11,3,NULL,NULL)');
+        $this->assertSame(1, (new OptionAddonAssignment())->remove(3, [11]));
+    }
+
+    public function test_removal_rolls_back_when_an_option_is_missing_in_a_later_chunk()
+    {
+        foreach (range(13, 209) as $id) {
+            DB::table('options_list')->insert(['id' => $id]);
+        }
+        try {
+            (new OptionAddonAssignment())->remove(1, range(10, 210));
+            $this->fail('Expected invalid option');
+        } catch (ValidationException $e) {
+            $this->assertTrue(DB::table('food_option_addons')->where('option_list_id', 10)->where('addon_id', 1)->exists());
+        }
+    }
+
     public function test_invalid_option_in_later_chunk_rolls_back_all_links()
     {
         foreach (range(13, 410) as $id) {

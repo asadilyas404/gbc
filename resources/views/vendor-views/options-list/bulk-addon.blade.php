@@ -1,10 +1,10 @@
 @extends('layouts.vendor.app')
-@section('title', translate('Assign add-on to options'))
+@section('title', translate('Assign or remove add-ons'))
 
 @section('content')
 <div class="content container-fluid">
     <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <h1 class="page-header-title">{{ translate('Assign add-on to options') }}</h1>
+        <h1 class="page-header-title">{{ translate('Assign or remove add-ons') }}</h1>
         <a href="{{ route('vendor.options-list.add-new') }}">{{ translate('Food options') }}</a>
     </div>
     @if ($errors->any())
@@ -13,20 +13,34 @@
     <form id="bulk-assignment" method="post" action="{{ route('vendor.options-list.assign-addon') }}" class="card">
         @csrf
         <input type="hidden" name="option_ids" id="option-ids">
+        <input type="hidden" name="confirm_remove" value="1" disabled>
         <div class="card-body">
+            @php
+                $removing = old('operation', request('operation')) === 'remove';
+            @endphp
             <div class="row">
-                <div class="form-group col-md-4">
+                <div class="form-group col-md-6 col-lg-3">
+                    <label for="bulk-operation">{{ translate('Action') }}</label>
+                    <select id="bulk-operation" name="operation" class="form-control" required>
+                        <option value="assign" {{ !$removing ? 'selected' : '' }}>{{ translate('Assign Add-on') }}</option>
+                        <option value="remove" {{ $removing ? 'selected' : '' }}>{{ translate('Remove Add-on') }}</option>
+                    </select>
+                </div>
+                <div class="form-group col-md-6 col-lg-3">
                     <label for="bulk-addon">{{ translate('Add-on') }}</label>
                     <select id="bulk-addon" name="addon_id" class="form-control" required>
                         <option value="">{{ translate('Choose an add-on') }}</option>
                         @foreach ($addons as $addon)
-                            <option value="{{ $addon->id }}" {{ old('addon_id', request('addon_id')) == $addon->id ? 'selected' : '' }}>
+                            <option value="{{ $addon->id }}" data-active="{{ (int) $addon->status }}" {{ old('addon_id', request('addon_id')) == $addon->id ? 'selected' : '' }}>
                                 {{ $addon->name }} (#{{ $addon->id }})
+                                @if (!$addon->status)
+                                    ({{ translate('Inactive') }})
+                                @endif
                             </option>
                         @endforeach
                     </select>
                 </div>
-                <div class="form-group col-md-4">
+                <div class="form-group col-md-6 col-lg-3">
                     <label for="bulk-category">{{ translate('Category') }}</label>
                     <select id="bulk-category" class="form-control">
                         <option value="">{{ translate('All categories') }}</option>
@@ -35,17 +49,23 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="form-group col-md-4">
+                <div class="form-group col-md-6 col-lg-3">
                     <label for="bulk-search">{{ translate('Search options') }}</label>
                     <input type="search" class="form-control" id="bulk-search" placeholder="{{ translate('Option name or ID') }}">
                 </div>
             </div>
-            <p class="text-muted mb-2">{{ translate('Existing links are kept. Only variations with Link Addons enabled show these add-ons in POS.') }}</p>
+            <p id="assign-help" class="text-muted mb-2">{{ translate('Existing links are kept. Only variations with Link Addons enabled show these add-ons in POS.') }}</p>
+            <p id="remove-help" class="text-danger mb-2" hidden>{{ translate('Only selected links will be removed. The add-on and past orders will not be deleted.') }}</p>
             <p class="text-warning">{{ translate('Shared options affect every food using them. Select them individually. Changing filters clears hidden selections.') }}</p>
             <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
                 <label class="mb-0"><input type="checkbox" id="bulk-all" disabled> {{ translate('Select all matching options') }}</label>
                 <span aria-live="polite">{{ translate('Selected') }}: <strong id="bulk-count">0</strong></span>
-                <button type="submit" id="bulk-save" class="btn btn-primary" disabled>{{ translate('Assign add-on') }}</button>
+                <button type="submit" id="bulk-save" class="btn btn-primary" disabled
+                    data-assign="{{ translate('Assign add-on') }}" data-remove="{{ translate('Remove add-on') }}"
+                    data-confirm="{{ translate('Remove this add-on from the selected options?') }}"
+                    data-shared-warning="{{ translate('Shared options will change for all foods that use them.') }}">
+                    {{ translate('Assign add-on') }}
+                </button>
             </div>
         </div>
         <div class="table-responsive" style="max-height: 55vh">
@@ -104,6 +124,7 @@
     const search = form.querySelector('#bulk-search');
     const all = form.querySelector('#bulk-all');
     const save = form.querySelector('#bulk-save');
+    const removing = () => form.elements.operation.value === 'remove';
     const parents = new Map(Array.from(category.options, opt => [opt.value, opt.dataset.parent]));
     const rows = Array.from(form.querySelectorAll('[data-option]'), row => ({
         row, box: row.querySelector('input'), name: row.querySelector('label').textContent.toLowerCase(),
@@ -125,19 +146,26 @@
     }
 
     function filter(reset) {
+        const remove = removing();
+        form.elements.confirm_remove.disabled = true;
+        form.querySelector('#assign-help').hidden = remove;
+        form.querySelector('#remove-help').hidden = !remove;
+        save.textContent = remove ? save.dataset.remove : save.dataset.assign;
+        save.classList.toggle('btn-danger', remove);
+        save.classList.toggle('btn-primary', !remove);
         const term = search.value.trim().toLowerCase();
         const matches = id => id === category.value || parents.get(id) === category.value;
         eligible = [];
         let visible = 0;
         for (const item of rows) {
             const {row, box, categories, links} = item;
-            row.hidden = !item.name.includes(term) || (!!category.value && !categories.some(matches));
+            const linked = links.includes(addon.value);
+            row.hidden = (remove && !linked) || !item.name.includes(term) || (!!category.value && !categories.some(matches));
             if (!row.hidden) visible++;
             const shared = category.value ? !categories.every(matches) : categories.length > 1;
-            const linked = links.includes(addon.value);
             item.shared.hidden = !shared;
             item.linked.hidden = !linked;
-            box.disabled = !addon.value || row.hidden || linked;
+            box.disabled = !addon.value || row.hidden || (!remove && linked);
             if (reset || box.disabled) box.checked = false;
             if (!box.disabled && !shared) eligible.push(item);
         }
@@ -153,9 +181,28 @@
     search.addEventListener('input', () => filter(false));
     $(addon).on('change', () => filter(true));
     $(category).on('change', () => filter(true));
+    const addonOptions = Array.from(addon.options);
+    function changeMode() {
+        const selected = addon.value;
+        addon.replaceChildren(...addonOptions.filter(opt => removing() || opt.dataset.active !== '0'));
+        addon.value = selected;
+        if (!addon.value) addon.value = '';
+        $(addon).trigger('change');
+    }
+    form.elements.operation.addEventListener('change', changeMode);
+    changeMode();
     if ($.fn.select2) $([addon, category]).select2({width: '100%'});
-    form.addEventListener('submit', () => save.disabled = true);
-    filter(true);
+    form.addEventListener('submit', event => {
+        const selected = rows.filter(item => item.box.checked);
+        if (!selected.length) return event.preventDefault();
+        if (removing()) {
+            const warning = selected.some(item => !item.shared.hidden) ? '\n' + save.dataset.sharedWarning : '';
+            const message = save.dataset.confirm + '\n' + addon.selectedOptions[0].text.trim() + ' × ' + selected.length + warning;
+            if (!window.confirm(message)) return event.preventDefault();
+            form.elements.confirm_remove.disabled = false;
+        }
+        save.disabled = true;
+    });
 })();
 </script>
 @endpush

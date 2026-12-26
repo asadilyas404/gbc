@@ -17,7 +17,7 @@ class OptionsListController extends Controller
 {
     public function bulkAddon()
     {
-        $addons = AddOn::active()->orderBy('name')->get(['id', 'name']);
+        $addons = AddOn::orderBy('name')->get(['id', 'name', 'status']);
         $options = OptionsList::orderBy('name')->get(['id', 'name', 'status']);
         $categories = Category::orderBy('name')->get(['id', 'name', 'parent_id'])->keyBy('id');
         $links = DB::table('food_option_addons')->get(['option_list_id', 'addon_id'])
@@ -34,7 +34,11 @@ class OptionsListController extends Controller
 
     public function assignAddon(Request $request, OptionAddonAssignment $assignment)
     {
-        $request->validate(['option_ids' => 'required|string|json']);
+        $request->validate([
+            'option_ids' => 'required|string|json',
+            'operation' => 'sometimes|required|in:assign,remove',
+            'confirm_remove' => 'required_if:operation,remove|in:1',
+        ]);
         $data = validator([
             'addon_id' => $request->input('addon_id'),
             'ids' => json_decode($request->input('option_ids'), true),
@@ -44,9 +48,17 @@ class OptionsListController extends Controller
             'ids.*' => 'required|integer|min:1|distinct',
         ])->validate();
 
-        $added = $assignment->assign((int) $data['addon_id'], $data['ids']);
-        Toastr::success(translate('New option links') . ': ' . $added);
-        return redirect()->route('vendor.options-list.bulk-addon', ['addon_id' => $data['addon_id']]);
+        $operation = $request->input('operation', 'assign');
+        if ($operation === 'remove') {
+            $count = $assignment->remove((int) $data['addon_id'], $data['ids']);
+            Toastr::success(translate('Option links removed') . ': ' . $count);
+        } else {
+            $count = $assignment->assign((int) $data['addon_id'], $data['ids']);
+            Toastr::success(translate('New option links') . ': ' . $count);
+        }
+        return redirect()->route('vendor.options-list.bulk-addon', [
+            'addon_id' => $data['addon_id'], 'operation' => $operation,
+        ]);
     }
 
     public function index(Request $request)

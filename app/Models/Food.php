@@ -402,8 +402,8 @@ class Food extends Model
     }
 
     /**
-     * Read both the migrated and legacy option-list add-on pivots. During
-     * rollout either table can contain the current mapping.
+     * A successful lookup with no rows means the last link was removed.
+     * Only fall back to legacy data on branches without the current pivot.
      */
     private function addonIdsByOptionList(array $optionListIds): array
     {
@@ -413,19 +413,22 @@ class Food extends Model
         }
 
         $mapped = [];
-        foreach (['food_option_addons', 'options_list_addons'] as $table) {
+        foreach (['food_option_addons' => 'option_list_id', 'options_list_addons' => 'options_list_id'] as $table => $column) {
             try {
                 $rows = DB::table($table)
-                    ->whereIn('option_list_id', $optionListIds)
-                    ->get(['option_list_id', 'addon_id']);
-
-                foreach ($rows as $row) {
-                    $optionListId = (int) $row->option_list_id;
-                    $mapped[$optionListId][] = (int) $row->addon_id;
+                    ->whereIn($column, $optionListIds)
+                    ->get([$column, 'addon_id']);
+            } catch (\Illuminate\Database\QueryException $exception) {
+                if (!preg_match('/ORA-00942|ORA-00904|no such (table|column)|42S02|42S22/i', $exception->getMessage())) {
+                    throw $exception;
                 }
-            } catch (\Throwable $exception) {
-                // A table may not exist on older branch databases.
+                continue;
             }
+            $mapped = array_fill_keys($optionListIds, []);
+            foreach ($rows as $row) {
+                $mapped[(int) $row->{$column}][] = (int) $row->addon_id;
+            }
+            break;
         }
 
         foreach ($mapped as $optionListId => $addonIds) {

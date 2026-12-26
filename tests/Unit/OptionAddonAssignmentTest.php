@@ -81,6 +81,24 @@ class OptionAddonAssignmentTest extends TestCase
         $this->assertSame([[1], [], [2]], array_column($values, 'addon_ids'));
     }
 
+    public function test_one_save_adds_and_removes_only_changed_links()
+    {
+        $service = new OptionAddonAssignment();
+        $service->assign(1, [12]);
+        $service->assign(2, [10]);
+        $this->assertSame(2, $service->saveChanges(1, ['11'], ['10']));
+        $this->assertSame(0, $service->saveChanges(1, ['11'], ['10']));
+        $this->assertEqualsCanonicalizing([11, 12], DB::table('food_option_addons')
+            ->where('addon_id', 1)->pluck('option_list_id')->all());
+        $this->assertTrue(DB::table('food_option_addons')->where('addon_id', 2)->where('option_list_id', 10)->exists());
+    }
+
+    public function test_conflicting_changes_are_rejected()
+    {
+        $this->expectException(ValidationException::class);
+        (new OptionAddonAssignment())->saveChanges(1, ['10'], [10]);
+    }
+
     public function test_inactive_addon_can_be_unlinked()
     {
         DB::statement('INSERT INTO food_option_addons VALUES (11,3,NULL,NULL)');

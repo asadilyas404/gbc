@@ -35,30 +35,24 @@ class OptionsListController extends Controller
     public function assignAddon(Request $request, OptionAddonAssignment $assignment)
     {
         $request->validate([
-            'option_ids' => 'required|string|json',
-            'operation' => 'sometimes|required|in:assign,remove',
-            'confirm_remove' => 'required_if:operation,remove|in:1',
-        ]);
-        $data = validator([
-            'addon_id' => $request->input('addon_id'),
-            'ids' => json_decode($request->input('option_ids'), true),
-        ], [
             'addon_id' => 'required|integer|min:1',
-            'ids' => 'required|array|min:1',
-            'ids.*' => 'required|integer|min:1|distinct',
-        ])->validate();
-
-        $operation = $request->input('operation', 'assign');
-        if ($operation === 'remove') {
-            $count = $assignment->remove((int) $data['addon_id'], $data['ids']);
-            Toastr::success(translate('Option links removed') . ': ' . $count);
-        } else {
-            $count = $assignment->assign((int) $data['addon_id'], $data['ids']);
-            Toastr::success(translate('New option links') . ': ' . $count);
-        }
-        return redirect()->route('vendor.options-list.bulk-addon', [
-            'addon_id' => $data['addon_id'], 'operation' => $operation,
+            'changes' => 'required|string|json',
         ]);
+        $changes = validator(['changes' => json_decode($request->input('changes'), true)], [
+            'changes' => 'required|array',
+            'changes.add' => 'present|array',
+            'changes.remove' => 'present|array',
+            'changes.add.*' => 'required|integer|min:1|distinct',
+            'changes.remove.*' => 'required|integer|min:1|distinct',
+        ])->validate()['changes'];
+
+        if ($changes['remove']) {
+            $request->validate(['confirm_remove' => 'required|in:1']);
+        }
+        $addonId = (int) $request->input('addon_id');
+        $count = $assignment->saveChanges($addonId, $changes['add'], $changes['remove']);
+        Toastr::success(translate('Option links updated') . ': ' . $count);
+        return redirect()->route('vendor.options-list.bulk-addon', ['addon_id' => $addonId]);
     }
 
     public function index(Request $request)

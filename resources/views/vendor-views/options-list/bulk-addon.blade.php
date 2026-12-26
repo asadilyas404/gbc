@@ -12,20 +12,10 @@
     @endif
     <form id="bulk-assignment" method="post" action="{{ route('vendor.options-list.assign-addon') }}" class="card">
         @csrf
-        <input type="hidden" name="option_ids" id="option-ids">
+        <input type="hidden" name="changes" id="bulk-changes">
         <input type="hidden" name="confirm_remove" value="1" disabled>
         <div class="card-body">
-            @php
-                $removing = old('operation', request('operation')) === 'remove';
-            @endphp
             <div class="row">
-                <div class="form-group col-md-6 col-lg-3">
-                    <label for="bulk-operation">{{ translate('Action') }}</label>
-                    <select id="bulk-operation" name="operation" class="form-control" required>
-                        <option value="assign" {{ !$removing ? 'selected' : '' }}>{{ translate('Assign Add-on') }}</option>
-                        <option value="remove" {{ $removing ? 'selected' : '' }}>{{ translate('Remove Add-on') }}</option>
-                    </select>
-                </div>
                 <div class="form-group col-md-6 col-lg-3">
                     <label for="bulk-addon">{{ translate('Add-on') }}</label>
                     <select id="bulk-addon" name="addon_id" class="form-control" required>
@@ -53,28 +43,37 @@
                     <label for="bulk-search">{{ translate('Search options') }}</label>
                     <input type="search" class="form-control" id="bulk-search" placeholder="{{ translate('Option name or ID') }}">
                 </div>
+                <div class="form-group col-md-6 col-lg-3">
+                    <label for="bulk-view">{{ translate('Show') }}</label>
+                    <select id="bulk-view" class="form-control">
+                        <option value="all">{{ translate('All options (linked first)') }}</option>
+                        <option value="linked">{{ translate('Saved links') }}</option>
+                        <option value="changed">{{ translate('Unsaved changes') }}</option>
+                    </select>
+                </div>
             </div>
-            <p id="assign-help" class="text-muted mb-2">{{ translate('Existing links are kept. Only variations with Link Addons enabled show these add-ons in POS.') }}</p>
-            <p id="remove-help" class="text-danger mb-2" hidden>{{ translate('Only selected links will be removed. The add-on and past orders will not be deleted.') }}</p>
-            <p class="text-warning">{{ translate('Shared options affect every food using them. Select them individually. Changing filters clears hidden selections.') }}</p>
+            <p class="text-muted mb-2">{{ translate('Switch each option on or off, then save. Changing filters keeps your edits.') }}</p>
             <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-                <label class="mb-0"><input type="checkbox" id="bulk-all" disabled> {{ translate('Select all matching options') }}</label>
-                <span aria-live="polite">{{ translate('Selected') }}: <strong id="bulk-count">0</strong></span>
+                <span aria-live="polite">
+                    {{ translate('Linked') }}: <strong id="bulk-count">0</strong> &middot;
+                    {{ translate('To add') }}: <strong id="bulk-add">0</strong> &middot;
+                    {{ translate('To remove') }}: <strong id="bulk-remove">0</strong>
+                </span>
                 <button type="submit" id="bulk-save" class="btn btn-primary" disabled
-                    data-assign="{{ translate('Assign add-on') }}" data-remove="{{ translate('Remove add-on') }}"
-                    data-confirm="{{ translate('Remove this add-on from the selected options?') }}"
-                    data-shared-warning="{{ translate('Shared options will change for all foods that use them.') }}">
-                    {{ translate('Assign add-on') }}
+                    data-discard="{{ translate('Discard unsaved changes and switch add-ons?') }}"
+                    data-confirm="{{ translate('Number of links to remove') }}">
+                    {{ translate('Save') }}
                 </button>
             </div>
         </div>
-        <div class="table-responsive" style="max-height: 55vh">
+        <p id="bulk-prompt" class="text-center text-muted py-3">{{ translate('Choose an add-on to see food options') }}</p>
+        <div id="bulk-results" hidden class="table-responsive" style="max-height: 55vh">
             <table class="table table-hover table-thead-bordered mb-0">
                 <thead class="thead-light"><tr>
                     <th>{{ translate('Food option') }}</th>
                     <th>{{ translate('Categories') }}</th>
                     <th>{{ translate('Foods with Link Addons') }}</th>
-                    <th>{{ translate('Status') }}</th>
+                    <th>{{ translate('Linked') }}</th>
                 </tr></thead>
                 <tbody>
                 @foreach ($options as $option)
@@ -86,7 +85,7 @@
                     <tr data-option data-categories="{{ $categoryIds->implode(',') }}"
                         data-links="{{ $links->get($option->id, collect())->implode(',') }}">
                         <td>
-                            <label class="mb-0"><input type="checkbox" value="{{ $option->id }}" disabled>
+                            <label class="mb-0" for="option-{{ $option->id }}">
                                 {{ $option->name }} #{{ $option->id }}
                             </label>
                             @if (!$option->status)
@@ -102,8 +101,12 @@
                             @endif
                         </td>
                         <td>
-                            <span data-shared class="badge badge-soft-warning" hidden>{{ translate('Shared') }}</span>
-                            <span data-linked class="badge badge-soft-success" hidden>{{ translate('Already linked') }}</span>
+                            <label class="toggle-switch toggle-switch-sm mb-0">
+                                <input type="checkbox" role="switch" class="toggle-switch-input"
+                                    id="option-{{ $option->id }}" value="{{ $option->id }}" disabled>
+                                <span class="toggle-switch-label"><span class="toggle-switch-indicator"></span></span>
+                            </label>
+                            <span data-dirty class="badge badge-soft-info" hidden>{{ translate('Changed') }}</span>
                         </td>
                     </tr>
                 @endforeach
@@ -122,85 +125,80 @@
     const addon = form.querySelector('#bulk-addon');
     const category = form.querySelector('#bulk-category');
     const search = form.querySelector('#bulk-search');
-    const all = form.querySelector('#bulk-all');
     const save = form.querySelector('#bulk-save');
-    const removing = () => form.elements.operation.value === 'remove';
+    const view = form.querySelector('#bulk-view');
+    const body = form.querySelector('tbody');
+    const empty = form.querySelector('#bulk-empty');
     const parents = new Map(Array.from(category.options, opt => [opt.value, opt.dataset.parent]));
-    const rows = Array.from(form.querySelectorAll('[data-option]'), row => ({
+    const rows = Array.from(body.querySelectorAll('[data-option]'), row => ({
         row, box: row.querySelector('input'), name: row.querySelector('label').textContent.toLowerCase(),
         categories: row.dataset.categories.split(',').filter(Boolean),
         links: row.dataset.links.split(',').filter(Boolean),
-        shared: row.querySelector('[data-shared]'), linked: row.querySelector('[data-linked]')
+        dirty: row.querySelector('[data-dirty]')
     }));
-    let eligible = [];
+    let current = '';
+    const changed = item => item.box.checked !== item.original;
 
-    function update() {
-        const ids = rows.filter(item => item.box.checked).map(item => item.box.value);
-        const checked = eligible.filter(item => item.box.checked).length;
-        all.disabled = !eligible.length;
-        all.checked = !!eligible.length && checked === eligible.length;
-        all.indeterminate = checked > 0 && !all.checked;
-        form.querySelector('#bulk-count').textContent = ids.length;
-        form.querySelector('#option-ids').value = JSON.stringify(ids);
-        save.disabled = !ids.length;
-    }
-
-    function filter(reset) {
-        const remove = removing();
-        form.elements.confirm_remove.disabled = true;
-        form.querySelector('#assign-help').hidden = remove;
-        form.querySelector('#remove-help').hidden = !remove;
-        save.textContent = remove ? save.dataset.remove : save.dataset.assign;
-        save.classList.toggle('btn-danger', remove);
-        save.classList.toggle('btn-primary', !remove);
+    function refresh() {
         const term = search.value.trim().toLowerCase();
         const matches = id => id === category.value || parents.get(id) === category.value;
-        eligible = [];
+        const changes = {add: [], remove: []};
+        let linked = 0;
         let visible = 0;
         for (const item of rows) {
-            const {row, box, categories, links} = item;
-            const linked = links.includes(addon.value);
-            row.hidden = (remove && !linked) || !item.name.includes(term) || (!!category.value && !categories.some(matches));
+            const {row, box, categories} = item;
+            // Compute the complete draft before applying visibility filters.
+            if (box.checked) linked++;
+            if (changed(item)) changes[box.checked ? 'add' : 'remove'].push(box.value);
+            item.dirty.hidden = !changed(item);
+            row.hidden = !item.name.includes(term) || (category.value && !categories.some(matches))
+                || (view.value === 'linked' && !item.original)
+                || (view.value === 'changed' && !changed(item));
             if (!row.hidden) visible++;
-            const shared = category.value ? !categories.every(matches) : categories.length > 1;
-            item.shared.hidden = !shared;
-            item.linked.hidden = !linked;
-            box.disabled = !addon.value || row.hidden || (!remove && linked);
-            if (reset || box.disabled) box.checked = false;
-            if (!box.disabled && !shared) eligible.push(item);
         }
-        form.querySelector('#bulk-empty').hidden = visible > 0;
-        update();
+        empty.hidden = visible > 0;
+        form.querySelector('#bulk-count').textContent = linked;
+        form.querySelector('#bulk-add').textContent = changes.add.length;
+        form.querySelector('#bulk-remove').textContent = changes.remove.length;
+        form.querySelector('#bulk-changes').value = JSON.stringify(changes);
+        save.disabled = !changes.add.length && !changes.remove.length;
     }
 
-    all.addEventListener('change', () => {
-        eligible.forEach(item => item.box.checked = all.checked);
-        update();
-    });
-    form.querySelector('tbody').addEventListener('change', update);
-    search.addEventListener('input', () => filter(false));
-    $(addon).on('change', () => filter(true));
-    $(category).on('change', () => filter(true));
-    const addonOptions = Array.from(addon.options);
-    function changeMode() {
-        const selected = addon.value;
-        addon.replaceChildren(...addonOptions.filter(opt => removing() || opt.dataset.active !== '0'));
-        addon.value = selected;
-        if (!addon.value) addon.value = '';
-        $(addon).trigger('change');
-    }
-    form.elements.operation.addEventListener('change', changeMode);
-    changeMode();
-    if ($.fn.select2) $([addon, category]).select2({width: '100%'});
-    form.addEventListener('submit', event => {
-        const selected = rows.filter(item => item.box.checked);
-        if (!selected.length) return event.preventDefault();
-        if (removing()) {
-            const warning = selected.some(item => !item.shared.hidden) ? '\n' + save.dataset.sharedWarning : '';
-            const message = save.dataset.confirm + '\n' + addon.selectedOptions[0].text.trim() + ' × ' + selected.length + warning;
-            if (!window.confirm(message)) return event.preventDefault();
-            form.elements.confirm_remove.disabled = false;
+    function loadAddon() {
+        if (current && addon.value !== current && rows.some(changed) && !window.confirm(save.dataset.discard)) {
+            $(addon).val(current).trigger('change.select2');
+            return;
         }
+        current = addon.value;
+        const active = addon.selectedOptions[0]?.dataset.active === '1';
+        form.querySelector('#bulk-prompt').hidden = !!current;
+        form.querySelector('#bulk-results').hidden = !current;
+        view.value = 'all';
+        for (const item of rows) {
+            item.original = item.links.includes(current);
+            item.box.checked = item.original;
+            item.box.disabled = !current || (!active && !item.original);
+        }
+        // Keep rows stable while editing, including when a link is switched off.
+        const ordered = rows.filter(item => item.original).concat(rows.filter(item => !item.original));
+        body.replaceChildren(...ordered.map(item => item.row), empty);
+        refresh();
+    }
+
+    body.addEventListener('change', refresh);
+    search.addEventListener('input', refresh);
+    view.addEventListener('change', refresh);
+    $(category).on('change', refresh);
+    $(addon).on('change', () => { if (addon.value !== current) loadAddon(); });
+    if ($.fn.select2) $([addon, category]).select2({width: '100%'});
+    loadAddon();
+    form.addEventListener('submit', event => {
+        const edits = rows.filter(changed);
+        if (!edits.length || addon.value !== current) return event.preventDefault();
+        const removed = edits.filter(item => !item.box.checked);
+        if (removed.length && !window.confirm(addon.selectedOptions[0].text.trim() + '\n' +
+            save.dataset.confirm + ': ' + removed.length)) return event.preventDefault();
+        form.elements.confirm_remove.disabled = !removed.length;
         save.disabled = true;
     });
 })();

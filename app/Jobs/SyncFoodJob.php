@@ -22,6 +22,7 @@ class SyncFoodJob implements ShouldQueue
         'addons',
         'categories',
         'options_list',
+        'food_option_addons',
     ];
 
     public function handle()

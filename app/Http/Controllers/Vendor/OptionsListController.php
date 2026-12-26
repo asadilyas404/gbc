@@ -51,7 +51,7 @@ class OptionsListController extends Controller
         }
         $addonId = (int) $request->input('addon_id');
         $count = $assignment->saveChanges($addonId, $changes['add'], $changes['remove']);
-        Toastr::success(translate('Option links updated') . ': ' . $count);
+        Toastr::success(__('Option links updated') . ': ' . $count);
         return redirect()->route('vendor.options-list.bulk-addon', ['addon_id' => $addonId]);
     }
 

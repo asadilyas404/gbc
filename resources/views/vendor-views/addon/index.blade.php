@@ -13,7 +13,7 @@
             </h1>
             @if (\App\CentralLogics\Helpers::employee_module_permission_check('options_list'))
             <a href="{{ route('vendor.options-list.bulk-addon') }}" class="btn btn-primary btn-sm">
-                {{ translate('Assign or remove add-ons') }}
+                {{ __('Assign or remove add-ons') }}
             </a>
             @endif
         </div>

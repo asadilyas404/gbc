@@ -1,11 +1,11 @@
 @extends('layouts.vendor.app')
-@section('title', translate('Assign or remove add-ons'))
+@section('title', __('Assign or remove add-ons'))
 
 @section('content')
 <div class="content container-fluid">
     <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <h1 class="page-header-title">{{ translate('Assign or remove add-ons') }}</h1>
-        <a href="{{ route('vendor.options-list.add-new') }}">{{ translate('Food options') }}</a>
+        <h1 class="page-header-title">{{ __('Assign or remove add-ons') }}</h1>
+        <a href="{{ route('vendor.options-list.add-new') }}">{{ __('Food options') }}</a>
     </div>
     @if ($errors->any())
         <div class="alert alert-danger">{{ $errors->first() }}</div>
@@ -17,63 +17,63 @@
         <div class="card-body">
             <div class="row">
                 <div class="form-group col-md-6 col-lg-3">
-                    <label for="bulk-addon">{{ translate('Add-on') }}</label>
+                    <label for="bulk-addon">{{ __('Add-on') }}</label>
                     <select id="bulk-addon" name="addon_id" class="form-control" required>
-                        <option value="">{{ translate('Choose an add-on') }}</option>
+                        <option value="">{{ __('Choose an add-on') }}</option>
                         @foreach ($addons as $addon)
                             <option value="{{ $addon->id }}" data-active="{{ (int) $addon->status }}" {{ old('addon_id', request('addon_id')) == $addon->id ? 'selected' : '' }}>
                                 {{ $addon->name }} (#{{ $addon->id }})
                                 @if (!$addon->status)
-                                    ({{ translate('Inactive') }})
+                                    ({{ __('Inactive') }})
                                 @endif
                             </option>
                         @endforeach
                     </select>
                 </div>
                 <div class="form-group col-md-6 col-lg-3">
-                    <label for="bulk-category">{{ translate('Category') }}</label>
+                    <label for="bulk-category">{{ __('Category') }}</label>
                     <select id="bulk-category" class="form-control">
-                        <option value="">{{ translate('All categories') }}</option>
+                        <option value="">{{ __('All categories') }}</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}" data-parent="{{ $category->parent_id }}">{{ $category->name }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div class="form-group col-md-6 col-lg-3">
-                    <label for="bulk-search">{{ translate('Search options') }}</label>
-                    <input type="search" class="form-control" id="bulk-search" placeholder="{{ translate('Option name or ID') }}">
+                    <label for="bulk-search">{{ __('Search options') }}</label>
+                    <input type="search" class="form-control" id="bulk-search" placeholder="{{ __('Option name or ID') }}">
                 </div>
                 <div class="form-group col-md-6 col-lg-3">
-                    <label for="bulk-view">{{ translate('Show') }}</label>
+                    <label for="bulk-view">{{ __('Show') }}</label>
                     <select id="bulk-view" class="form-control">
-                        <option value="all">{{ translate('All options (linked first)') }}</option>
-                        <option value="linked">{{ translate('Saved links') }}</option>
-                        <option value="changed">{{ translate('Unsaved changes') }}</option>
+                        <option value="all">{{ __('All options (linked first)') }}</option>
+                        <option value="linked">{{ __('Saved links') }}</option>
+                        <option value="changed">{{ __('Unsaved changes') }}</option>
                     </select>
                 </div>
             </div>
-            <p class="text-muted mb-2">{{ translate('Switch each option on or off, then save. Changing filters keeps your edits.') }}</p>
+            <p class="text-muted mb-2">{{ __('Switch each option on or off, then save. Changing filters keeps your edits.') }}</p>
             <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
                 <span aria-live="polite">
-                    {{ translate('Linked') }}: <strong id="bulk-count">0</strong> &middot;
-                    {{ translate('To add') }}: <strong id="bulk-add">0</strong> &middot;
-                    {{ translate('To remove') }}: <strong id="bulk-remove">0</strong>
+                    {{ __('Linked') }}: <strong id="bulk-count">0</strong> &middot;
+                    {{ __('To add') }}: <strong id="bulk-add">0</strong> &middot;
+                    {{ __('To remove') }}: <strong id="bulk-remove">0</strong>
                 </span>
                 <button type="submit" id="bulk-save" class="btn btn-primary" disabled
-                    data-discard="{{ translate('Discard unsaved changes and switch add-ons?') }}"
-                    data-confirm="{{ translate('Number of links to remove') }}">
-                    {{ translate('Save') }}
+                    data-discard="{{ __('Discard unsaved changes and switch add-ons?') }}"
+                    data-confirm="{{ __('Number of links to remove') }}">
+                    {{ __('Save') }}
                 </button>
             </div>
         </div>
-        <p id="bulk-prompt" class="text-center text-muted py-3">{{ translate('Choose an add-on to see food options') }}</p>
+        <p id="bulk-prompt" class="text-center text-muted py-3">{{ __('Choose an add-on to see food options') }}</p>
         <div id="bulk-results" hidden class="table-responsive" style="max-height: 55vh">
             <table class="table table-hover table-thead-bordered mb-0">
                 <thead class="thead-light"><tr>
-                    <th>{{ translate('Food option') }}</th>
-                    <th>{{ translate('Categories') }}</th>
-                    <th>{{ translate('Foods with Link Addons') }}</th>
-                    <th>{{ translate('Linked') }}</th>
+                    <th>{{ __('Food option') }}</th>
+                    <th>{{ __('Categories') }}</th>
+                    <th>{{ __('Foods with Link Addons') }}</th>
+                    <th>{{ __('Linked') }}</th>
                 </tr></thead>
                 <tbody>
                 @foreach ($options as $option)
@@ -89,7 +89,7 @@
                                 {{ $option->name }} #{{ $option->id }}
                             </label>
                             @if (!$option->status)
-                                <span class="badge badge-soft-secondary">{{ translate('Inactive') }}</span>
+                                <span class="badge badge-soft-secondary">{{ __('Inactive') }}</span>
                             @endif
                         </td>
                         <td>{{ $categoryIds->map(fn ($id) => optional($categories->get($id))->name ?? '#' . $id)->implode(', ') ?: '—' }}</td>
@@ -106,11 +106,11 @@
                                     id="option-{{ $option->id }}" value="{{ $option->id }}" disabled>
                                 <span class="toggle-switch-label"><span class="toggle-switch-indicator"></span></span>
                             </label>
-                            <span data-dirty class="badge badge-soft-info" hidden>{{ translate('Changed') }}</span>
+                            <span data-dirty class="badge badge-soft-info" hidden>{{ __('Changed') }}</span>
                         </td>
                     </tr>
                 @endforeach
-                <tr id="bulk-empty" hidden><td colspan="4" class="text-center">{{ translate('No matching options') }}</td></tr>
+                <tr id="bulk-empty" hidden><td colspan="4" class="text-center">{{ __('No matching options') }}</td></tr>
                 </tbody>
             </table>
         </div>

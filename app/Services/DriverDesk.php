@@ -284,16 +284,7 @@ class DriverDesk
 
         $lastBack = DB::table('driver_availability')->where('user_id', $userId)->value('last_back_at');
 
-        return Order::query()
-            ->with(['callRequest.details', 'pos_details', 'customer'])
-            ->where('restaurant_id', $restaurantId)
-            ->where('driver_employee_id', $userId)
-            ->where('order_type', 'delivery')
-            ->whereDate('order_date', $orderDate)
-            ->whereNotIn('order_status', ['canceled', 'failed', 'refunded'])
-            ->orderBy('driver_picked_at')
-            ->orderBy('id')
-            ->get()
+        return self::assignedOrders($userId, $restaurantId, $orderDate)
             ->filter(function (Order $order) use ($lastBack) {
                 if (!$order->driver_picked_at) {
                     return true;
@@ -302,6 +293,187 @@ class DriverDesk
                 return self::inOpenTrip($order->driver_picked_at, $lastBack);
             })
             ->values();
+    }
+
+    public static function deliveredOrders(int $userId, int $restaurantId)
+    {
+        $orderDate = self::branchOrderDate($restaurantId);
+        if (!$orderDate) {
+            return collect();
+        }
+
+        $lastBack = DB::table('driver_availability')->where('user_id', $userId)->value('last_back_at');
+
+        return self::assignedOrders($userId, $restaurantId, $orderDate)
+            ->filter(function (Order $order) use ($lastBack) {
+                return $order->driver_handed_at
+                    && $order->driver_picked_at
+                    && !self::inOpenTrip($order->driver_picked_at, $lastBack);
+            })
+            ->sortByDesc(function (Order $order) {
+                return (string) $order->driver_handed_at;
+            })
+            ->values();
+    }
+
+    public static function orderStamp(Order $order): string
+    {
+        $parts = [
+            (string) $order->id,
+            (string) $order->kitchen_status,
+            $order->driver_picked_at ? '1' : '0',
+            $order->driver_handed_at ? '1' : '0',
+            (string) $order->updated_at,
+            (string) $order->order_note,
+            (string) optional($order->pos_details)->order_notes,
+        ];
+        foreach ($order->details as $detail) {
+            $parts[] = $detail->id . ':' . $detail->quantity . ':' . $detail->notes . ':' . $detail->is_deleted . ':' . $detail->updated_at . ':' . json_encode(self::decodeJson($detail->variation)) . ':' . json_encode(self::decodeJson($detail->add_ons));
+        }
+
+        return $order->id . '|' . md5(implode('|', $parts));
+    }
+
+    public static function orderNote(Order $order): string
+    {
+        $note = trim((string) $order->order_note);
+        if ($note === '') {
+            $note = trim((string) optional($order->pos_details)->order_notes);
+        }
+
+        return $note;
+    }
+
+    public static function driverLines(Order $order): array
+    {
+        $lines = [];
+        foreach ($order->details as $detail) {
+            if (strtoupper(trim((string) $detail->is_deleted)) === 'Y') {
+                continue;
+            }
+            $food = self::decodeJson($detail->food_details);
+            $lines[] = [
+                'quantity' => (int) $detail->quantity,
+                'name' => (string) ($food['name'] ?? translate('Item')),
+                'extra' => self::lineExtra($detail),
+                'note' => trim((string) $detail->notes),
+            ];
+        }
+        if ($lines !== []) {
+            return $lines;
+        }
+
+        $request = $order->callRequest;
+        if (!$request) {
+            return [];
+        }
+        foreach ($request->details as $detail) {
+            $lines[] = [
+                'quantity' => (int) $detail->quantity,
+                'name' => (string) $detail->food_name,
+                'extra' => (string) $detail->summaryText(),
+                'note' => trim((string) $detail->notes),
+            ];
+        }
+
+        return $lines;
+    }
+
+    private static function assignedOrders(int $userId, int $restaurantId, string $orderDate)
+    {
+        return Order::query()
+            ->with(['details', 'callRequest.details', 'pos_details', 'customer'])
+            ->where('restaurant_id', $restaurantId)
+            ->where('driver_employee_id', $userId)
+            ->where('order_type', 'delivery')
+            ->whereDate('order_date', $orderDate)
+            ->whereNotIn('order_status', ['canceled', 'failed', 'refunded'])
+            ->orderBy('driver_picked_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    private static function lineExtra($detail): string
+    {
+        $foodName = trim((string) (self::decodeJson($detail->food_details)['name'] ?? ''));
+        $bits = [];
+        foreach (self::decodeJson($detail->variation) as $variation) {
+            if (!is_array($variation)) {
+                continue;
+            }
+            $name = trim((string) ($variation['name'] ?? ''));
+            if ($name === '----') {
+                $name = '';
+            }
+            $values = [];
+            $rawValues = $variation['values'] ?? [];
+            if (isset($rawValues['label']) && is_array($rawValues['label'])) {
+                foreach ($rawValues['label'] as $label) {
+                    $label = trim((string) $label);
+                    if ($label !== '') {
+                        $values[] = $label;
+                    }
+                }
+            } else {
+                foreach ($rawValues as $value) {
+                    if (!is_array($value)) {
+                        continue;
+                    }
+                    $label = trim((string) ($value['label'] ?? $value['name'] ?? $value['optionName'] ?? ''));
+                    if ($label === '' && !empty($value['options_list_id'])) {
+                        $label = trim((string) \App\Models\OptionsList::query()->where('id', $value['options_list_id'])->value('name'));
+                    }
+                    if ($label !== '') {
+                        $values[] = $label;
+                    }
+                }
+            }
+            if ($values) {
+                $bits[] = $name !== '' ? ($name . ': ' . implode(', ', $values)) : implode(', ', $values);
+            } elseif ($name !== '') {
+                $bits[] = $name;
+            }
+            self::appendAddons($bits, $variation['addons'] ?? []);
+        }
+        self::appendAddons($bits, self::decodeJson($detail->add_ons));
+        $bits = array_values(array_filter($bits, function ($bit) use ($foodName) {
+            return strcasecmp($bit, $foodName) !== 0;
+        }));
+
+        return implode(' · ', $bits);
+    }
+
+    private static function appendAddons(array &$bits, $addons): void
+    {
+        if (!is_array($addons)) {
+            return;
+        }
+        foreach ($addons as $addon) {
+            if (!is_array($addon)) {
+                continue;
+            }
+            $name = trim((string) ($addon['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $qty = (int) ($addon['quantity'] ?? $addon['qty'] ?? 1);
+            $bits[] = $qty > 1 ? ($qty . ' × ' . $name) : $name;
+        }
+    }
+
+    private static function decodeJson($raw): array
+    {
+        if (is_object($raw) && method_exists($raw, 'load')) {
+            $raw = $raw->load();
+        } elseif (is_resource($raw)) {
+            $raw = stream_get_contents($raw);
+        }
+        if (is_array($raw)) {
+            return $raw;
+        }
+        $decoded = json_decode((string) $raw, true);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     public static function inOpenTrip($pickedAt, $lastBack): bool

@@ -6,16 +6,16 @@
     data-draft-order-id="{{ isset($editingOrder) ? $editingOrder->id : '' }}">
     <div class="d-flex align-items-center justify-content-between flex-wrap">
         <div>
-            <strong>Delivery Location</strong>
-            <span id="pos-location-request-status" class="badge badge-secondary ml-1">Not Requested</span>
+            <strong>{{ translate('Delivery Location') }}</strong>
+            <span id="pos-location-request-status" class="badge badge-secondary ml-1">{{ translate('Not Requested') }}</span>
         </div>
         <button type="button" id="request-location-whatsapp" class="btn btn-sm btn-success mt-1 mt-md-0">
-            <i class="tio-location-outlined mr-1"></i> Request Location via WhatsApp
+            <i class="tio-location-outlined mr-1"></i> {{ translate('Request Location via WhatsApp') }}
         </button>
     </div>
     <div id="pos-location-request-details" class="small text-muted mt-2 d-none"></div>
     <div id="pos-location-saved-list" class="mt-2 d-none">
-        <div class="small text-muted mb-1">Saved locations</div>
+        <div class="small text-muted mb-1">{{ translate('Saved locations') }}</div>
         <div id="pos-location-saved-items" class="list-group list-group-flush"></div>
     </div>
 </div>
@@ -40,6 +40,12 @@
         const addressesUrl = $panel.data('addresses-url');
         const categoryUrl = $panel.data('category-url');
         const categories = ['Home', 'Office', 'Other'];
+        const categoryLabels = {
+            Home: @json(translate('Home')),
+            Office: @json(translate('Office')),
+            Other: @json(translate('Other'))
+        };
+        const savedLocationLabel = @json(translate('Saved location'));
         const draftStorageKey = 'pos-location-draft-context:' + window.location.pathname;
         let draftContextId = sessionStorage.getItem(draftStorageKey);
         let activeRequestId = null;
@@ -53,12 +59,12 @@
         }
 
         const statusLabels = {
-            not_requested: 'Not Requested',
-            pending: 'Pending',
-            received: 'Received',
-            failed: 'Failed',
-            expired: 'Expired',
-            superseded: 'Superseded'
+            not_requested: @json(translate('Not Requested')),
+            pending: @json(translate('Pending')),
+            received: @json(translate('Received')),
+            failed: @json(translate('Failed')),
+            expired: @json(translate('Expired')),
+            superseded: @json(translate('Superseded'))
         };
 
         function applyLocation(location) {
@@ -113,19 +119,19 @@
 
             locations.forEach(function (location) {
                 const category = categories.indexOf(location.category) !== -1 ? location.category : 'Other';
-                const label = [category, location.label, location.address].filter(Boolean).join(' · ') || 'Saved location';
+                const label = [categoryLabels[category] || category, location.label, location.address].filter(Boolean).join(' · ') || savedLocationLabel;
                 const $row = $('<div class="d-flex align-items-center border-bottom py-1"></div>');
                 const $item = $('<button type="button" class="list-group-item list-group-item-action py-2 px-0 border-0 flex-grow-1"></button>');
                 const $category = $('<select class="form-control form-control-sm ml-2" style="width: 7rem;"></select>');
                 categories.forEach(function (option) {
-                    $category.append($('<option></option>').val(option).text(option));
+                    $category.append($('<option></option>').val(option).text(categoryLabels[option] || option));
                 });
                 $category.val(category);
                 $item.text(label);
                 $item.on('click', function () {
                     const coordinates = [location.latitude, location.longitude].filter(Boolean).join(', ');
                     $details
-                        .text([category, location.label, location.address, coordinates].filter(Boolean).join(' | '))
+                        .text([categoryLabels[category] || category, location.label, location.address, coordinates].filter(Boolean).join(' | '))
                         .removeClass('d-none');
                     applyLocation(location);
                 });
@@ -143,10 +149,10 @@
                         category: next
                     }).done(function () {
                         location.category = next;
-                        $item.text([next, location.label, location.address].filter(Boolean).join(' · ') || 'Saved location');
+                        $item.text([categoryLabels[next] || next, location.label, location.address].filter(Boolean).join(' · ') || savedLocationLabel);
                     }).fail(function () {
                         $category.val(location.category || category);
-                        toastr.error('The address category could not be saved.');
+                        toastr.error(@json(translate('The address category could not be saved.')));
                     });
                 });
                 $row.append($item).append($category);
@@ -212,7 +218,7 @@
             const customer = typeof getCurrentCustomerData === 'function' ? getCurrentCustomerData() : null;
 
             if (!customer || !customer.id || !customer.phone) {
-                toastr.error('Please select a customer with a valid phone number first.');
+                toastr.error(@json(translate('Please select a customer with a valid phone number first.')));
                 return;
             }
 
@@ -231,12 +237,12 @@
                     activeRequestId = data.request_id;
                     renderStatus(data.status || 'pending');
                     pollStatus(activeRequestId);
-                    toastr.success('Location request sent on WhatsApp.');
+                    toastr.success(@json(translate('Location request sent on WhatsApp.')));
                 })
                 .fail(function(xhr) {
                     const message = xhr.responseJSON && xhr.responseJSON.message
                         ? xhr.responseJSON.message
-                        : 'WhatsApp location request failed.';
+                        : @json(translate('WhatsApp location request failed.'));
                     renderStatus('failed');
                     $button.prop('disabled', false);
                     toastr.error(message);

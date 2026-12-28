@@ -27,11 +27,13 @@ class DriverController extends Controller
 
         return response()->json([
             'html' => view('vendor-views.driver._orders', $state)->render(),
+            'delivered_html' => view('vendor-views.driver._delivered', $state)->render(),
             'ids' => $state['orders']->pluck('id')->map(function ($id) {
                 return (string) $id;
             })->values(),
             'stamp' => $state['stamp'],
             'count' => $state['orders']->count(),
+            'delivered_count' => $state['delivered']->count(),
             'can_return' => $state['canReturn'],
             'busy' => $state['busy'],
             'available' => $state['available'],
@@ -47,7 +49,7 @@ class DriverController extends Controller
             (int) Helpers::get_restaurant_id(),
             $request->boolean('available')
         );
-        Toastr::success($request->boolean('available') ? 'You are available for orders.' : 'You are not available for new orders.');
+        Toastr::success($request->boolean('available') ? translate('You are available for orders.') : translate('You are not available for new orders.'));
 
         return back();
     }
@@ -80,9 +82,9 @@ class DriverController extends Controller
         $order = $this->branchOrder($id);
         $message = DriverDesk::assign($order, (int) $request->input('driver_id'), $this->actorId());
         if ($message !== '') {
-            Toastr::error($message);
+            Toastr::error(translate($message));
         } else {
-            Toastr::success('Driver assigned.');
+            Toastr::success(translate('Driver assigned.'));
         }
 
         return back();
@@ -95,9 +97,9 @@ class DriverController extends Controller
         $order = $this->branchOrder($id);
         $message = DriverDesk::pickUp($order, (int) auth('vendor_employee')->id());
         if ($message !== '') {
-            Toastr::error($message);
+            Toastr::error(translate($message));
         } else {
-            Toastr::success('Order picked up.');
+            Toastr::success(translate('Order picked up.'));
         }
 
         return back();
@@ -110,9 +112,9 @@ class DriverController extends Controller
         $order = $this->branchOrder($id);
         $message = DriverDesk::handOver($order, (int) auth('vendor_employee')->id());
         if ($message !== '') {
-            Toastr::error($message);
+            Toastr::error(translate($message));
         } else {
-            Toastr::success('Order handed over.');
+            Toastr::success(translate('Order handed over.'));
         }
 
         return back();
@@ -124,9 +126,9 @@ class DriverController extends Controller
         $this->assertLiveDesk();
         $message = DriverDesk::back((int) auth('vendor_employee')->id(), (int) Helpers::get_restaurant_id());
         if ($message !== '') {
-            Toastr::error($message);
+            Toastr::error(translate($message));
         } else {
-            Toastr::success('You are back at the branch.');
+            Toastr::success(translate('You are back at the branch.'));
         }
 
         return back();
@@ -137,6 +139,7 @@ class DriverController extends Controller
         $userId = (int) auth('vendor_employee')->id();
         $restaurantId = (int) Helpers::get_restaurant_id();
         $orders = DriverDesk::myOrders($userId, $restaurantId);
+        $delivered = DriverDesk::deliveredOrders($userId, $restaurantId);
         $duty = DB::table('driver_availability')->where('user_id', $userId)->first();
         $lastBack = $duty->last_back_at ?? null;
         $openTrip = $orders->filter(function (Order $order) use ($lastBack) {
@@ -146,11 +149,12 @@ class DriverController extends Controller
             return $order->driver_handed_at !== null;
         });
         $stamp = $orders->map(function (Order $order) {
-            return $order->id . '|' . $order->kitchen_status . '|' . ($order->driver_picked_at ? '1' : '0') . '|' . ($order->driver_handed_at ? '1' : '0');
+            return DriverDesk::orderStamp($order);
         })->implode(',');
 
         return [
             'orders' => $orders,
+            'delivered' => $delivered,
             'available' => $duty && strtoupper(trim((string) $duty->available)) === 'Y',
             'busy' => $openTrip->isNotEmpty(),
             'canReturn' => $canReturn,

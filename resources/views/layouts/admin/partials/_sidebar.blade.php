@@ -1459,9 +1459,9 @@ $order = \App\Models\Order::Notpos()
                     </li>
                     @if (config('callcenter.enabled'))
                     <li class="navbar-vertical-aside-has-menu {{ Request::is('admin/call-center/settings*') ? 'active' : '' }}">
-                        <a class="nav-link" href="{{ route('admin.call-center.settings') }}" title="Call Center Settings">
+                        <a class="nav-link" href="{{ route('admin.call-center.settings') }}" title="{{ translate('Call Center Settings') }}">
                             <span class="tio-time nav-icon"></span>
-                            <span class="text-truncate">Call Center Settings</span>
+                            <span class="text-truncate">{{ translate('Call Center Settings') }}</span>
                         </a>
                     </li>
                     @endif

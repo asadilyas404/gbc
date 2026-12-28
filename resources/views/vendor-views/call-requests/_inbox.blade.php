@@ -34,16 +34,22 @@
 <div class="call-requests-inbox">
     <div class="cr-list-wrap">
         <ul class="nav nav-tabs mb-3">
-            @foreach (['pending' => 'Pending', 'accepted' => 'Accepted', 'rejected' => 'Rejected'] as $tab => $label)
+            @foreach (['pending' => translate('Pending'), 'accepted' => translate('Accepted'), 'rejected' => translate('Rejected')] as $tab => $label)
                 <li class="nav-item">
                     @if ($embedded)
                         <button type="button" class="nav-link {{ $status === $tab ? 'active' : '' }}" data-cr-status="{{ $tab }}">
                             {{ $label }}
+                            @if ($tab !== 'pending')
+                                <span class="text-muted small font-weight-normal">{{ translate('today') }}</span>
+                            @endif
                             <span class="badge badge-soft-{{ $tab === 'accepted' ? 'success' : ($tab === 'rejected' ? 'danger' : 'info') }} badge-pill ml-1">{{ $counts[$tab] }}</span>
                         </button>
                     @else
                         <a class="nav-link {{ $status === $tab ? 'active' : '' }}" href="{{ route('vendor.call-requests.index', ['status' => $tab]) }}">
                             {{ $label }}
+                            @if ($tab !== 'pending')
+                                <span class="text-muted small font-weight-normal">{{ translate('today') }}</span>
+                            @endif
                             <span class="badge badge-soft-{{ $tab === 'accepted' ? 'success' : ($tab === 'rejected' ? 'danger' : 'info') }} badge-pill ml-1">{{ $counts[$tab] }}</span>
                         </a>
                     @endif
@@ -54,7 +60,7 @@
         <div class="card">
             <div class="card-body p-0">
                 @if ($requests->isEmpty())
-                    <p class="mb-0 p-4" style="color:#334155;">No {{ $status }} requests for this branch.</p>
+                    <p class="mb-0 p-4" style="color:#334155;">{{ translate('No :status requests for this branch.', ['status' => translate(ucfirst($status))]) }}</p>
                 @else
                     <div class="table-responsive">
                         <table class="table table-hover table-borderless mb-0 call-requests-table">
@@ -62,17 +68,17 @@
                                 <tr class="small">
                                     <th>#</th>
                                     @if ($status === 'accepted')
-                                        <th>Order</th>
-                                        <th>Kitchen</th>
+                                        <th>{{ translate('Order') }}</th>
+                                        <th>{{ translate('Kitchen') }}</th>
                                     @endif
-                                    <th>Time</th>
-                                    <th>Customer</th>
-                                    <th>Phone</th>
-                                    <th>Order type</th>
-                                    <th>Zone</th>
-                                    <th>Quoted time</th>
+                                    <th>{{ translate('Time') }}</th>
+                                    <th>{{ translate('Customer') }}</th>
+                                    <th>{{ translate('phone') }}</th>
+                                    <th>{{ translate('Order type') }}</th>
+                                    <th>{{ translate('Zone') }}</th>
+                                    <th>{{ translate('Quoted time') }}</th>
                                     <th class="text-right">{{ translate('messages.delivery_fee') }}</th>
-                                    <th class="text-right">Items</th>
+                                    <th class="text-right">{{ translate('Items') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -86,7 +92,7 @@
                                                     <a href="{{ route('vendor.order.details', ['id' => $item->order_id]) }}" class="call-request-order-link">#{{ optional($item->order)->order_serial ?: $item->order_id }}</a>
                                                 @endif
                                             </td>
-                                            <td>{{ $item->ready_at ? 'Ready' : 'Cooking' }}</td>
+                                            <td>{{ $item->ready_at ? translate('Ready') : translate('Cooking') }}</td>
                                         @endif
                                         <td>{{ optional($item->created_at)->format('H:i') }}</td>
                                         <td class="font-weight-bold">{{ $item->customer_name }}</td>
@@ -101,7 +107,7 @@
                                             @endif
                                         </td>
                                         <td>{{ $item->delivery_type === 'delivery' ? $item->zone_name : '—' }}</td>
-                                        <td>{{ (int) $item->customer_eta_minutes }} min</td>
+                                        <td>{{ (int) $item->customer_eta_minutes }} {{ translate('min') }}</td>
                                         <td class="text-right">{{ $item->delivery_type === 'delivery' ? \App\CentralLogics\Helpers::format_currency($item->delivery_fee) : '—' }}</td>
                                         <td class="text-right">{{ $item->details->count() }}</td>
                                     </tr>
@@ -117,7 +123,7 @@
     @foreach ($requests as $item)
         @if ($embedded)
             <div class="cr-detail d-none call-request-modal" id="cr-detail-{{ $item->id }}">
-                <button type="button" class="btn btn-white btn-sm mb-3 cr-back">Back to list</button>
+                <button type="button" class="btn btn-white btn-sm mb-3 cr-back">{{ translate('Back to list') }}</button>
                 <div class="modal-content border">
                     @include('vendor-views.call-requests._detail', ['item' => $item, 'embedded' => true])
                 </div>
@@ -197,7 +203,7 @@
                 headers: { 'Accept': 'application/json' }
             }).done(function (data) {
                 if (window.toastr) {
-                    toastr.success(data.message || 'Saved.');
+                    toastr.success(data.message || @json(translate('Saved.')));
                 }
                 if (typeof loadCallRequestDialog === 'function') {
                     loadCallRequestDialog((data && data.status) || 'pending');
@@ -207,7 +213,7 @@
                 }
             }).fail(function (xhr) {
                 button.prop('disabled', false);
-                var message = (xhr.responseJSON && (xhr.responseJSON.message || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || 'The request could not be completed.';
+                var message = (xhr.responseJSON && (xhr.responseJSON.message || (xhr.responseJSON.errors && Object.values(xhr.responseJSON.errors)[0][0]))) || @json(translate('The request could not be completed.'));
                 if (window.toastr) {
                     toastr.error(message);
                 }

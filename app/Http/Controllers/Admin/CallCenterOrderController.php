@@ -124,7 +124,7 @@ class CallCenterOrderController extends Controller
         $this->assertAgent();
         $lines = $this->posCartLines();
         if (count($lines) < 1) {
-            Toastr::error('Add at least one item.');
+            Toastr::error(translate('Add at least one item.'));
             return back()->withInput();
         }
 
@@ -188,7 +188,7 @@ class CallCenterOrderController extends Controller
         session()->forget('address');
         session()->forget('editing_order_id');
         CallCenter::notifyBranch((int) $data['restaurant_id']);
-        Toastr::success('Request saved. Tell the customer ' . $quote['customer_eta_minutes'] . ' minutes.');
+        Toastr::success(translate('Request saved. Tell the customer :minutes minutes.', ['minutes' => $quote['customer_eta_minutes']]));
 
         return redirect()->route('vendor.pos.index.new')->with('call_center_saved', true);
     }
@@ -204,7 +204,7 @@ class CallCenterOrderController extends Controller
         ]);
         CallCenter::notifyBranch($branchId);
 
-        Toastr::success('Request cancelled.');
+        Toastr::success(translate('Request cancelled.'));
         return back();
     }
 
@@ -249,7 +249,7 @@ class CallCenterOrderController extends Controller
             CallCenter::notifyBranch((int) $data['restaurant_id']);
         }
 
-        Toastr::success('Request moved. Tell the customer ' . $quote['customer_eta_minutes'] . ' minutes.');
+        Toastr::success(translate('Request moved. Tell the customer :minutes minutes.', ['minutes' => $quote['customer_eta_minutes']]));
         return back();
     }
 
@@ -269,10 +269,10 @@ class CallCenterOrderController extends Controller
     private function assertAgent(): void
     {
         if (!CallCenter::isAgent()) {
-            abort(403, 'Call center access required.');
+            abort(403, translate('Call center access required.'));
         }
         if (!$this->tablesReady()) {
-            abort(503, 'Call center tables are not installed.');
+            abort(503, translate('Call center tables are not installed.'));
         }
     }
 
@@ -380,7 +380,7 @@ class CallCenterOrderController extends Controller
         $data['longitude'] = $delivery && $data['longitude'] !== null && $data['longitude'] !== '' ? $data['longitude'] : null;
 
         if (!TblSoftBranch::query()->where('branch_id', $data['restaurant_id'])->exists()) {
-            throw ValidationException::withMessages(['restaurant_id' => 'Branch not found.']);
+            throw ValidationException::withMessages(['restaurant_id' => translate('Branch not found.')]);
         }
 
         return $data;
@@ -395,7 +395,7 @@ class CallCenterOrderController extends Controller
 
         if (!$zone) {
             throw ValidationException::withMessages([
-                'zone_id' => 'Choose a zone that belongs to the selected branch.',
+                'zone_id' => translate('Choose a zone that belongs to the selected branch.'),
             ]);
         }
 
@@ -407,7 +407,7 @@ class CallCenterOrderController extends Controller
         $orderRequest = OrderRequest::query()->findOrFail($id);
         if (!in_array($orderRequest->status, ['pending', 'rejected'], true)) {
             throw ValidationException::withMessages([
-                'status' => 'This request can no longer be changed.',
+                'status' => translate('This request can no longer be changed.'),
             ]);
         }
 
@@ -423,7 +423,7 @@ class CallCenterOrderController extends Controller
         $phone = trim($data['phone']);
         $customerId = $this->rememberCustomer('', $phone, null);
         if (!$customerId) {
-            return response()->json(['message' => 'The customer could not be saved.'], 422);
+            return response()->json(['message' => translate('The customer could not be saved.')], 422);
         }
 
         $customer = SaleCustomer::query()->where('customer_id', $customerId)->first();

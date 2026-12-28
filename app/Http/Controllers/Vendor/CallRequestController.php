@@ -58,7 +58,7 @@ class CallRequestController extends Controller
         $orderRequest->load('details');
 
         if ($orderRequest->status !== 'pending' || $orderRequest->order_id) {
-            return $this->finishInbox(false, 'This request can no longer be accepted.', 'pending', $orderRequest->id);
+            return $this->finishInbox(false, translate('This request can no longer be accepted.'), 'pending', $orderRequest->id);
         }
 
         try {
@@ -68,7 +68,7 @@ class CallRequestController extends Controller
         }
 
         if (count($cartItems) < 1) {
-            return $this->finishInbox(false, 'This request has no items.', 'pending', $orderRequest->id);
+            return $this->finishInbox(false, translate('This request has no items.'), 'pending', $orderRequest->id);
         }
 
         $claimed = OrderRequest::query()
@@ -86,7 +86,7 @@ class CallRequestController extends Controller
             ]);
 
         if (!$claimed) {
-            return $this->finishInbox(false, 'This request can no longer be accepted.', 'pending', $orderRequest->id);
+            return $this->finishInbox(false, translate('This request can no longer be accepted.'), 'pending', $orderRequest->id);
         }
 
         $previousLastOrder = session('last_order');
@@ -172,7 +172,7 @@ class CallRequestController extends Controller
 
         CallCenter::notifyBranch($this->terminalBranchId());
 
-        return $this->finishInbox(true, 'Request accepted. Order sent to the kitchen.', 'accepted');
+        return $this->finishInbox(true, translate('Request accepted. Order sent to the kitchen.'), 'accepted');
     }
 
     public function reject(Request $request, $id)
@@ -185,7 +185,7 @@ class CallRequestController extends Controller
 
         $orderRequest = $this->branchRequest($id);
         if ($orderRequest->status !== 'pending') {
-            return $this->finishInbox(false, 'This request can no longer be rejected.', 'pending', $orderRequest->id);
+            return $this->finishInbox(false, translate('This request can no longer be rejected.'), 'pending', $orderRequest->id);
         }
 
         $orderRequest->update([
@@ -198,7 +198,7 @@ class CallRequestController extends Controller
 
         CallCenter::notifyBranch($this->terminalBranchId());
 
-        return $this->finishInbox(true, 'Request rejected.', 'rejected');
+        return $this->finishInbox(true, translate('Request rejected.'), 'rejected');
     }
 
     private function placeOrderFailureMessage(): string
@@ -211,7 +211,7 @@ class CallRequestController extends Controller
             }
         }
 
-        return 'Failed to place order.';
+        return translate('Failed to place order.');
     }
 
     private function inboxData(string $status): array
@@ -221,12 +221,13 @@ class CallRequestController extends Controller
         }
 
         $branchId = $this->terminalBranchId();
+        [$dayStart, $dayEnd] = CallCenter::acceptedWindow();
         $requests = OrderRequest::query()
             ->with(['details', 'branch', 'order'])
             ->where('restaurant_id', $branchId)
-            ->where('status', $status)
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->where('status', $status);
+        $this->limitToDay($requests, $status, $dayStart, $dayEnd);
+        $requests = $requests->orderBy('created_at', 'desc')->get();
 
         return [
             'requests' => $requests,
@@ -234,10 +235,28 @@ class CallRequestController extends Controller
             'embedded' => false,
             'counts' => [
                 'pending' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'pending')->count(),
-                'accepted' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'accepted')->count(),
-                'rejected' => OrderRequest::query()->where('restaurant_id', $branchId)->where('status', 'rejected')->count(),
+                'accepted' => $this->dayCount($branchId, 'accepted', $dayStart, $dayEnd),
+                'rejected' => $this->dayCount($branchId, 'rejected', $dayStart, $dayEnd),
             ],
         ];
+    }
+
+    private function dayCount(int $branchId, string $status, $dayStart, $dayEnd): int
+    {
+        $query = OrderRequest::query()->where('restaurant_id', $branchId)->where('status', $status);
+        $this->limitToDay($query, $status, $dayStart, $dayEnd);
+
+        return $query->count();
+    }
+
+    private function limitToDay($query, string $status, $dayStart, $dayEnd): void
+    {
+        if ($status === 'accepted') {
+            $query->where('accepted_at', '>=', $dayStart)->where('accepted_at', '<', $dayEnd);
+        }
+        if ($status === 'rejected') {
+            $query->where('rejected_at', '>=', $dayStart)->where('rejected_at', '<', $dayEnd);
+        }
     }
 
     private function finishInbox(bool $ok, string $message, string $status, $openId = null)

@@ -51,6 +51,8 @@ class CallCenterSyncController extends Controller
             'success' => true,
             'requests' => $requests,
             'details' => $details,
+            'day_start_time' => \App\Services\CallCenter::dayStartTime(),
+            'day_end_time' => \App\Services\CallCenter::dayEndTime(),
             'cursor' => $this->latest($requests, 'updated_at'),
         ]);
     }

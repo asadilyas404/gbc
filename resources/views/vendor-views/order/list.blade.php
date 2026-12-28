@@ -394,7 +394,7 @@
             @if (\App\Services\CallCenter::canSeeBranchInbox() && in_array($st, ['all', 'unpaid', 'draft'], true))
                 <button type="button" class="btn call-request-alert-btn" id="open-order-call-requests">
                     <i class="tio-notifications-on call-request-bell"></i>
-                    <span>Call requests</span>
+                    <span>{{ translate('Call requests') }}</span>
                     <span class="call-request-count" id="order-call-request-count">0</span>
                 </button>
             @endif
@@ -781,11 +781,11 @@
             <div class="modal-dialog modal-xl modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title mb-0">Call requests</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                        <h5 class="modal-title mb-0">{{ translate('Call requests') }}</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="{{ translate('Close') }}"><span aria-hidden="true">&times;</span></button>
                     </div>
                     <div class="modal-body" id="order-call-requests-body">
-                        <p class="text-muted mb-0">Loading requests…</p>
+                        <p class="text-muted mb-0">{{ translate('Loading requests…') }}</p>
                     </div>
                 </div>
             </div>
@@ -797,11 +797,11 @@
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title mb-0">Assign driver</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                        <h5 class="modal-title mb-0">{{ translate('Assign driver') }}</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="{{ translate('Close') }}"><span aria-hidden="true">&times;</span></button>
                     </div>
                     <div class="modal-body p-0" id="assign-driver-body">
-                        <p class="text-muted p-3 mb-0">Loading drivers…</p>
+                        <p class="text-muted p-3 mb-0">{{ translate('Loading drivers…') }}</p>
                     </div>
                 </div>
             </div>
@@ -826,12 +826,12 @@
 
         function loadCallRequestDialog(status) {
             callRequestDialogStatus = status || 'pending';
-            $('#order-call-requests-body').html('<p class="text-muted mb-0">Loading requests…</p>');
+            $('#order-call-requests-body').html('<p class="text-muted mb-0">' + @json(translate('Loading requests…')) + '</p>');
             return $.get(callRequestFeedUrl, { status: callRequestDialogStatus }).done(function (data) {
                 setCallRequestAlert(Number(data.pending || 0));
                 $('#order-call-requests-body').html(data.html || '');
             }).fail(function () {
-                $('#order-call-requests-body').html('<p class="text-danger mb-0">The requests could not be loaded.</p>');
+                $('#order-call-requests-body').html('<p class="text-danger mb-0">' + @json(translate('The requests could not be loaded.')) + '</p>');
             });
         }
 
@@ -1084,8 +1084,10 @@
                                 const currentOrderStatus = $existingItem.attr('data-order-status');
                                 const currentPaymentStatus = $existingItem.attr('data-payment-status');
                                 const currentDeliveryStamp = $existingItem.attr('data-delivery-stamp') || '';
+                                const currentKitchenStatus = $existingItem.attr('data-kitchen-status') || '';
+                                const currentUpdatedAt = $existingItem.attr('data-updated-at') || '';
 
-                                if (order.order_status !== currentOrderStatus || order.payment_status !== currentPaymentStatus || (order.delivery_stamp || '') !== currentDeliveryStamp) {
+                                if (order.order_status !== currentOrderStatus || order.payment_status !== currentPaymentStatus || (order.delivery_stamp || '') !== currentDeliveryStamp || (order.kitchen_status || '') !== currentKitchenStatus || (order.updated_at || '') !== currentUpdatedAt) {
                                     upsertOrderCard(order.id);
                                 } else {
                                     if (typeof reapplyOrderAlertState === 'function') {
@@ -1984,15 +1986,15 @@
     <script>
         $(document).on('click', '.assign-driver-btn', function () {
             var orderId = $(this).data('order-id');
-            $('#assign-driver-modal .modal-title').text($(this).attr('data-assigned') === '1' ? 'Assigned driver' : 'Assign driver');
-            $('#assign-driver-body').html('<p class="text-muted p-3 mb-0">Loading drivers…</p>');
+            $('#assign-driver-modal .modal-title').text($(this).attr('data-assigned') === '1' ? @json(translate('Assigned driver')) : @json(translate('Assign driver')));
+            $('#assign-driver-body').html('<p class="text-muted p-3 mb-0">' + @json(translate('Loading drivers…')) + '</p>');
             $('#assign-driver-modal').modal('show');
             $.get('{{ url('/') }}/restaurant-panel/driver/available/' + orderId)
                 .done(function (html) {
                     $('#assign-driver-body').html(html);
                 })
                 .fail(function () {
-                    $('#assign-driver-body').html('<p class="text-danger p-3 mb-0">Could not load drivers.</p>');
+                    $('#assign-driver-body').html('<p class="text-danger p-3 mb-0">' + @json(translate('Could not load drivers.')) + '</p>');
                 });
         });
     </script>

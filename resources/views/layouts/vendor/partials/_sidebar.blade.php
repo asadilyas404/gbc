@@ -88,10 +88,10 @@ use Illuminate\Support\Facades\DB;
                         <li
                             class="navbar-vertical-aside-has-menu {{ Request::is('restaurant-panel/driver*') ? 'active' : '' }}">
                             <a class="js-navbar-vertical-aside-menu-link nav-link"
-                                href="{{ route('vendor.driver.index') }}" title="My deliveries">
+                                href="{{ route('vendor.driver.index') }}" title="{{ translate('My deliveries') }}">
                                 <i class="tio-bike nav-icon"></i>
                                 <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate sidebar--badge-container">
-                                    My deliveries
+                                    {{ translate('My deliveries') }}
                                     <span class="badge badge-soft-info badge-pill ml-1" id="driver-delivery-count">
                                         {{ \App\Services\DriverDesk::myOrders((int) auth('vendor_employee')->id(), (int) \App\CentralLogics\Helpers::get_restaurant_id())->count() }}
                                     </span>
@@ -104,10 +104,10 @@ use Illuminate\Support\Facades\DB;
                         <li
                             class="navbar-vertical-aside-has-menu {{ Request::is('restaurant-panel/call-requests*') ? 'active' : '' }}">
                             <a class="js-navbar-vertical-aside-menu-link nav-link"
-                                href="{{ route('vendor.call-requests.index') }}" title="Call requests">
+                                href="{{ route('vendor.call-requests.index') }}" title="{{ translate('Call requests') }}">
                                 <i class="tio-call-talking nav-icon"></i>
                                 <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate sidebar--badge-container">
-                                    Call requests
+                                    {{ translate('Call requests') }}
                                     <span class="badge badge-soft-info badge-pill ml-1">
                                         {{ \App\Models\OrderRequest::where('restaurant_id', \App\CentralLogics\Helpers::get_restaurant_id())->where('status', 'pending')->count() }}
                                     </span>
@@ -500,9 +500,9 @@ use Illuminate\Support\Facades\DB;
                     @if (config('callcenter.enabled') && \App\CentralLogics\Helpers::employee_module_permission_check('call_center_settings'))
                         <li class="navbar-vertical-aside-has-menu {{ Request::is('restaurant-panel/call-center/settings*') ? 'active' : '' }}">
                             <a class="js-navbar-vertical-aside-menu-link nav-link"
-                                href="{{ route('vendor.call-center.settings') }}" title="Call Center Settings">
+                                href="{{ route('vendor.call-center.settings') }}" title="{{ translate('Call Center Settings') }}">
                                 <i class="tio-time nav-icon"></i>
-                                <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate">Call Center Settings</span>
+                                <span class="navbar-vertical-aside-mini-mode-hidden-elements text-truncate">{{ translate('Call Center Settings') }}</span>
                             </a>
                         </li>
                     @endif

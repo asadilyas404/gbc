@@ -25,16 +25,20 @@
     }
     $collect = $order->payment_status === 'paid' ? 0 : (float) $order->order_amount;
     $whatsapp = \App\Services\CallCenter::whatsappDigits($phone);
+    $lines = \App\Services\DriverDesk::driverLines($order);
+    $orderNote = \App\Services\DriverDesk::orderNote($order);
+    $ready = $order->kitchen_status === 'ready' || $order->order_status === 'ready';
+    $history = $history ?? false;
 @endphp
 <div class="d-flex justify-content-between align-items-start border-bottom py-3">
     <div>
         <div>
-            <strong>{{ $name ?: 'Customer' }}</strong>
+            <strong>{{ $name ?: translate('Customer') }}</strong>
             @if ($phone)
                 · <a href="tel:{{ $phone }}">{{ $phone }}</a>
             @endif
             @if ($whatsapp)
-                · <a class="btn btn-sm btn-success py-0 px-2" href="https://wa.me/{{ $whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
+                · <a class="btn btn-sm btn-success py-0 px-2" href="https://wa.me/{{ $whatsapp }}" target="_blank" rel="noopener">{{ translate('WhatsApp') }}</a>
             @endif
         </div>
         @if ($address)
@@ -45,44 +49,46 @@
             @if ($request && $request->zone_name)
                 · {{ $request->zone_name }}
             @endif
-            · Collect {{ \App\CentralLogics\Helpers::format_currency($collect) }}
+            · {{ translate('Collect') }} {{ \App\CentralLogics\Helpers::format_currency($collect) }}
             @if ($lat && $lng)
-                · <a href="https://www.google.com/maps?q={{ $lat }},{{ $lng }}" target="_blank" rel="noopener">Map</a>
+                · <a href="https://www.google.com/maps?q={{ $lat }},{{ $lng }}" target="_blank" rel="noopener">{{ translate('Map') }}</a>
             @endif
         </div>
-        @if ($request)
-            @foreach ($request->details as $detail)
-                <div class="small">{{ (int) $detail->quantity }} × {{ $detail->food_name }}</div>
-            @endforeach
+        @foreach ($lines as $line)
+            <div class="small">{{ $line['quantity'] }} × {{ $line['name'] }}</div>
+            @if ($line['extra'] !== '')
+                <div class="small text-muted">{{ $line['extra'] }}</div>
+            @endif
+            @if ($line['note'] !== '')
+                <div class="small text-muted">{{ $line['note'] }}</div>
+            @endif
+        @endforeach
+        @if ($orderNote !== '')
+            <div class="small mt-1"><strong>{{ translate('Order Notes') }}:</strong> {{ $orderNote }}</div>
         @endif
     </div>
     <div class="text-right ml-3">
-        @if (!($canAct ?? true))
-            @if ($order->driver_handed_at)
-                <span class="badge badge-soft-success">Handed over</span>
-            @elseif ($order->driver_picked_at)
-                <span class="badge badge-soft-warning">Picked up</span>
-            @elseif ($order->kitchen_status === 'ready' || $order->order_status === 'ready')
-                <span class="badge badge-soft-info">Ready</span>
-            @else
-                <span class="badge badge-soft-warning">Cooking</span>
-            @endif
-        @elseif (!$order->driver_picked_at)
-            @if ($order->kitchen_status === 'ready' || $order->order_status === 'ready')
-                <form id="driver-pickup-{{ $order->id }}" method="post" action="{{ route('vendor.driver.pick-up', $order->id) }}">
-                    @csrf
-                    <button type="button" class="btn btn--primary form-alert" data-id="driver-pickup-{{ $order->id }}" data-message="Pick up this order?">Picked up</button>
-                </form>
-            @else
-                <span class="badge badge-soft-warning">Cooking</span>
-            @endif
-        @elseif (!$order->driver_handed_at)
-            <form id="driver-handover-{{ $order->id }}" method="post" action="{{ route('vendor.driver.hand-over', $order->id) }}">
-                @csrf
-                <button type="button" class="btn btn-outline-success form-alert" data-id="driver-handover-{{ $order->id }}" data-message="Hand this order to the customer?">Handed over</button>
-            </form>
+        @if ($order->driver_handed_at)
+            <span class="badge badge-soft-success">{{ translate('Handed over') }}</span>
+        @elseif ($order->driver_picked_at)
+            <span class="badge badge-soft-warning">{{ translate('Picked up') }}</span>
+        @elseif ($ready)
+            <span class="badge badge-soft-info">{{ translate('Ready') }}</span>
         @else
-            <span class="badge badge-soft-success">Handed over</span>
+            <span class="badge badge-soft-warning">{{ translate('Cooking') }}</span>
+        @endif
+        @if (!$history && ($canAct ?? true))
+            @if (!$order->driver_picked_at && $ready)
+                <form id="driver-pickup-{{ $order->id }}" method="post" action="{{ route('vendor.driver.pick-up', $order->id) }}" class="mt-2">
+                    @csrf
+                    <button type="button" class="btn btn--primary form-alert" data-id="driver-pickup-{{ $order->id }}" data-message="{{ translate('Pick up this order?') }}">{{ translate('Pick up') }}</button>
+                </form>
+            @elseif ($order->driver_picked_at && !$order->driver_handed_at)
+                <form id="driver-handover-{{ $order->id }}" method="post" action="{{ route('vendor.driver.hand-over', $order->id) }}" class="mt-2">
+                    @csrf
+                    <button type="button" class="btn btn-outline-success form-alert" data-id="driver-handover-{{ $order->id }}" data-message="{{ translate('Hand this order to the customer?') }}">{{ translate('Hand over') }}</button>
+                </form>
+            @endif
         @endif
     </div>
 </div>

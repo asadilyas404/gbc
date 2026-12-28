@@ -1,13 +1,13 @@
 @extends(auth('admin')->check() ? 'layouts.admin.app' : 'layouts.vendor.app')
 
-@section('title', 'Call Center Settings')
+@section('title', translate('Call Center Settings'))
 
 @section('content')
     <div class="content container-fluid">
         <div class="page-header">
             <h1 class="page-header-title">
                 <span class="page-header-icon"><i class="tio-time"></i></span>
-                <span>Call Center Settings</span>
+                <span>{{ translate('Call Center Settings') }}</span>
             </h1>
         </div>
 
@@ -19,12 +19,12 @@
 
         @if (!$installed)
             <div class="alert alert-warning">
-                The call center tables are not installed yet. Run <code>php artisan call-center:install</code> on this server, then reload this page.
+                {{ translate('The call center tables are not installed yet. Run php artisan call-center:install on this server, then reload this page.') }}
             </div>
         @else
             <div class="card mb-3">
                 <div class="card-header">
-                    <h5 class="card-title mb-0">Times used for every quote</h5>
+                    <h5 class="card-title mb-0">{{ translate('Times used for every quote') }}</h5>
                 </div>
                 <div class="card-body">
                     <form action="{{ route($routePrefix . '.settings.update') }}" method="post">
@@ -32,43 +32,43 @@
                         <div class="row">
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="preparation_minutes">Preparation (minutes)</label>
+                                    <label for="preparation_minutes">{{ translate('Preparation (minutes)') }}</label>
                                     <input type="number" min="0" max="180" class="form-control" name="preparation_minutes"
                                         id="preparation_minutes" value="{{ old('preparation_minutes', $preparationMinutes) }}" required>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="handover_minutes">Handover and payment (minutes)</label>
+                                    <label for="handover_minutes">{{ translate('Handover and payment (minutes)') }}</label>
                                     <input type="number" min="0" max="60" class="form-control" name="handover_minutes"
                                         id="handover_minutes" value="{{ old('handover_minutes', $handoverMinutes) }}" required>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="day_start_time">Start of day</label>
+                                    <label for="day_start_time">{{ translate('Start of day') }}</label>
                                     <input type="time" class="form-control" name="day_start_time"
                                         id="day_start_time" value="{{ old('day_start_time', $dayStartTime) }}" required>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="day_end_time">End of day</label>
+                                    <label for="day_end_time">{{ translate('End of day') }}</label>
                                     <input type="time" class="form-control" name="day_end_time"
                                         id="day_end_time" value="{{ old('day_end_time', $dayEndTime) }}" required>
                                 </div>
                             </div>
                         </div>
-                        <p class="text-muted small">Accepted requests stay on today’s list from the start time until the end time. If the end time is earlier than the start time, the day crosses midnight.</p>
+                        <p class="text-muted small">{{ translate('Accepted requests stay on today’s list from the start time until the end time. If the end time is earlier than the start time, the day crosses midnight.') }}</p>
                         <p class="mb-3" id="eta-preview"></p>
-                        <button type="submit" class="btn btn--primary">Save times</button>
+                        <button type="submit" class="btn btn--primary">{{ translate('Save times') }}</button>
                     </form>
                 </div>
             </div>
 
             <div class="card mb-3">
                 <div class="card-header">
-                    <h5 class="card-title mb-0">Add a delivery zone</h5>
+                    <h5 class="card-title mb-0">{{ translate('Add a delivery zone') }}</h5>
                 </div>
                 <div class="card-body">
                     <form action="{{ route($routePrefix . '.zones.store') }}" method="post">
@@ -76,9 +76,9 @@
                         <div class="row">
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="restaurant_id">Branch</label>
+                                    <label for="restaurant_id">{{ translate('Branch') }}</label>
                                     <select name="restaurant_id" id="restaurant_id" class="form-control" required>
-                                        <option value="">Select branch</option>
+                                        <option value="">{{ translate('Select branch') }}</option>
                                         @foreach ($branches as $branch)
                                             <option value="{{ $branch->branch_id }}" {{ (string) old('restaurant_id') === (string) $branch->branch_id ? 'selected' : '' }}>
                                                 {{ $branch->branch_name }}
@@ -89,27 +89,27 @@
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="name">Zone name</label>
+                                    <label for="name">{{ translate('Zone name') }}</label>
                                     <input type="text" name="name" id="name" class="form-control" maxlength="150"
-                                        value="{{ old('name') }}" placeholder="Example: Al Khuwair" required>
+                                        value="{{ old('name') }}" placeholder="{{ translate('Example: Al Khuwair') }}" required>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="form-group">
-                                    <label for="delivery_minutes">Drive from branch (minutes)</label>
+                                    <label for="delivery_minutes">{{ translate('Drive from branch (minutes)') }}</label>
                                     <input type="number" min="0" max="180" name="delivery_minutes" id="delivery_minutes"
                                         class="form-control" value="{{ old('delivery_minutes') }}" required>
                                 </div>
                             </div>
                         </div>
-                        <button type="submit" class="btn btn--primary">Add zone</button>
+                        <button type="submit" class="btn btn--primary">{{ translate('Add zone') }}</button>
                     </form>
                 </div>
             </div>
 
             <div class="card">
                 <div class="card-header">
-                    <h5 class="card-title mb-0">Zones</h5>
+                    <h5 class="card-title mb-0">{{ translate('Zones') }}</h5>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-borderless table-thead-bordered table-align-middle card-table">
@@ -122,11 +122,11 @@
                         </colgroup>
                         <thead class="thead-light">
                             <tr>
-                                <th class="text-nowrap">Branch</th>
-                                <th class="text-nowrap">Zone</th>
-                                <th class="text-nowrap">Drive (minutes)</th>
-                                <th class="text-nowrap">Customer is told</th>
-                                <th class="text-right text-nowrap">Action</th>
+                                <th class="text-nowrap">{{ translate('Branch') }}</th>
+                                <th class="text-nowrap">{{ translate('Zone') }}</th>
+                                <th class="text-nowrap">{{ translate('Drive (minutes)') }}</th>
+                                <th class="text-nowrap">{{ translate('Customer is told') }}</th>
+                                <th class="text-right text-nowrap">{{ translate('Action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -148,15 +148,15 @@
                                     <td>
                                         <input type="number" name="delivery_minutes" class="form-control" form="zone-update-{{ $zone->id }}" min="0" max="180" value="{{ $zone->delivery_minutes }}" required>
                                     </td>
-                                    <td class="text-nowrap">{{ $quote['customer_eta_minutes'] }} minutes</td>
+                                    <td class="text-nowrap">{{ $quote['customer_eta_minutes'] }} {{ translate('minutes') }}</td>
                                     <td class="text-right text-nowrap">
-                                        <button type="submit" class="btn btn-sm btn--primary" form="zone-update-{{ $zone->id }}">Save</button>
-                                        <button type="submit" class="btn btn-sm btn-outline-danger ml-1" form="zone-delete-{{ $zone->id }}" onclick="return confirm('Remove this zone?');">Remove</button>
+                                        <button type="submit" class="btn btn-sm btn--primary" form="zone-update-{{ $zone->id }}">{{ translate('Save') }}</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger ml-1" form="zone-delete-{{ $zone->id }}" onclick="return confirm(@json(translate('Remove this zone?')));">{{ translate('Remove') }}</button>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="text-center">No zones yet. Add a test zone for a branch above.</td>
+                                    <td colspan="5" class="text-center">{{ translate('No zones yet. Add a test zone for a branch above.') }}</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -195,8 +195,8 @@
             if (!preview) {
                 return;
             }
-            preview.textContent = 'A zone 15 minutes from the branch is quoted as ' + quote.customer +
-                ' minutes. After drop-off, the driver is back at the branch in ' + quote.back + ' minutes.';
+            preview.textContent = @json(translate('A zone 15 minutes from the branch is quoted as')) + ' ' + quote.customer +
+                ' ' + @json(translate('minutes')) + '. ' + @json(translate('After drop-off, the driver is back at the branch in')) + ' ' + quote.back + ' ' + @json(translate('minutes')) + '.';
         }
 
         document.getElementById('preparation_minutes')?.addEventListener('input', refreshPreview);

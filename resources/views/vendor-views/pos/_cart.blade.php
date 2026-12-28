@@ -380,7 +380,7 @@ if (isset($cart['paid'])) {
                 </div>
             @else
                 <div class="col-sm-6">
-                    <button type="button" class="btn btn--primary btn-sm btn-block" data-toggle="modal" data-target="#this-call-modal">This call</button>
+                    <button type="button" class="btn btn--primary btn-sm btn-block" data-toggle="modal" data-target="#this-call-modal">{{ translate('This call') }}</button>
                 </div>
                 <div class="col-sm-6">
                     <a href="#" class="btn btn--reset btn-sm btn-block empty-Cart">Clear cart</a>

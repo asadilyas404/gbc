@@ -52,6 +52,20 @@ class SyncCallCenterJob implements ShouldQueue
         }
     }
 
+    private function applyDayWindow(array $response): void
+    {
+        foreach (['day_start_time', 'day_end_time'] as $key) {
+            $value = substr((string) ($response[$key] ?? ''), 0, 5);
+            if (!preg_match('/^\d{2}:\d{2}$/', $value)) {
+                continue;
+            }
+            DB::connection('oracle')->table('call_center_settings')->updateOrInsert(
+                ['setting_key' => $key],
+                ['setting_value' => $value, 'updated_at' => now()]
+            );
+        }
+    }
+
     private function pullRequests(int $branchId): void
     {
         $pendingIds = DB::connection('oracle')->table('order_requests')
@@ -68,6 +82,7 @@ class SyncCallCenterJob implements ShouldQueue
             return;
         }
 
+        $this->applyDayWindow($response);
         $requests = $response['requests'] ?? [];
         $details = [];
         foreach ($response['details'] ?? [] as $detail) {

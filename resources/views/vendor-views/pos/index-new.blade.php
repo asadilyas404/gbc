@@ -388,7 +388,7 @@
                     <div>
                         @if (!empty($callCenterMode))
                             <button type="button" class="btn btn-outline-primary mr-2" id="open-requests">
-                                Requests <span class="badge badge-soft-info" id="requests-count">{{ $callCenterWaitingCount ?? 0 }}</span>
+                                {{ translate('Requests') }} <span class="badge badge-soft-info" id="requests-count">{{ $callCenterWaitingCount ?? 0 }}</span>
                             </button>
                         @endif
                         <a class="btn btn--primary" href="{{ route('vendor.dashboard') }}"
@@ -402,7 +402,7 @@
                         <div>
                             <h5 class="card-title mb-0">
                                 <span>
-                                    {{ !empty($callCenterMode) ? 'Cart' : translate('Billing Section') }}
+                                    {{ !empty($callCenterMode) ? translate('Cart') : translate('Billing Section') }}
                                 </span>
 
                             </h5>
@@ -510,11 +510,11 @@
                 <div class="modal-dialog modal-xl modal-dialog-scrollable">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title mb-0">Call requests</h5>
-                            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                            <h5 class="modal-title mb-0">{{ translate('Call requests') }}</h5>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="{{ translate('Close') }}"><span aria-hidden="true">&times;</span></button>
                         </div>
                         <div class="modal-body" id="requests-body">
-                            <p class="text-muted mb-0 p-3">Loading requests…</p>
+                            <p class="text-muted mb-0 p-3">{{ translate('Loading requests…') }}</p>
                         </div>
                     </div>
                 </div>
@@ -2031,7 +2031,7 @@
                     const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
                     const digits = term.replace(/\D+/g, '');
                     if (digits.length >= 7) {
-                        return 'No customer found. <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">Add new</button>';
+                        return @json(translate('No customer found.')) + ' <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">' + @json(translate('Add new')) + '</button>';
                     }
                     return 'No results found';
                 }
@@ -2195,7 +2195,7 @@
             }).fail(function (xhr) {
                 const message = xhr.responseJSON && xhr.responseJSON.message
                     ? xhr.responseJSON.message
-                    : 'The customer could not be saved.';
+                    : @json(translate('The customer could not be saved.'));
                 toastr.error(message);
             }).always(function () {
                 $button.prop('disabled', false);
@@ -2467,7 +2467,7 @@
                                 const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
                                 const digits = term.replace(/\D+/g, '');
                                 if (digits.length >= 7) {
-                                    return 'No customer found. <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">Add new</button>';
+                                    return @json(translate('No customer found.')) + ' <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">' + @json(translate('Add new')) + '</button>';
                                 }
                                 return 'No results found';
                             }

@@ -11,7 +11,7 @@
 
 @if (!$callCenterInstalled)
     <div class="alert alert-warning m-2">
-        Call center tables are not installed yet. Run <code>php artisan call-center:install</code>, then reload.
+        {{ translate('Call center tables are not installed yet. Run php artisan call-center:install, then reload.') }}
     </div>
 @else
     @php($callOpen = old('customer_phone') || old('customer_name') || old('address') || old('restaurant_id'))
@@ -19,8 +19,8 @@
         <div class="modal-dialog modal-lg modal-dialog-scrollable" style="max-height: calc(100vh - 2rem);">
             <div class="modal-content d-flex flex-column" style="max-height: calc(100vh - 2rem); overflow: hidden;">
                 <div class="modal-header bg-light py-3">
-                    <h4 class="modal-title">This call</h4>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <h4 class="modal-title">{{ translate('This call') }}</h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="{{ translate('Close') }}">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
@@ -30,14 +30,14 @@
             <div class="form-group">
                 <label for="cc_customer_phone">{{ translate('phone') }}</label>
                 <input type="text" name="customer_phone" id="cc_customer_phone" class="form-control" maxlength="30" required
-                    value="{{ old('customer_phone') }}" placeholder="Filled from the customer search" autocomplete="off">
+                    value="{{ old('customer_phone') }}" placeholder="{{ translate('Filled from the customer search') }}" autocomplete="off">
             </div>
             <div class="form-group">
                 <label for="cc_customer_name">{{ translate('Customer Name') }}</label>
                 <input type="text" name="customer_name" id="cc_customer_name" class="form-control" maxlength="191" value="{{ old('customer_name') }}">
             </div>
             <div class="form-group">
-                <label>Order type</label>
+                <label>{{ translate('Order type') }}</label>
                 <div class="row">
                     <div class="col-md-4 mb-1">
                         <label for="cc_delivery_type_take_away" class="form-group bg-light d-flex align-items-center gap-2 m-0 delivery_type-selection-box payment-selection-box">
@@ -60,9 +60,9 @@
                 </div>
             </div>
             <div class="form-group">
-                <label for="restaurant_id">Branch</label>
+                <label for="restaurant_id">{{ translate('Branch') }}</label>
                 <select name="restaurant_id" id="restaurant_id" class="form-control" required>
-                    <option value="">Select branch</option>
+                    <option value="">{{ translate('Select branch') }}</option>
                     @foreach ($callCenterBranches as $branch)
                         <option value="{{ $branch->branch_id }}" {{ (string) old('restaurant_id') === (string) $branch->branch_id ? 'selected' : '' }}>
                             {{ $branch->branch_name }}
@@ -70,20 +70,20 @@
                     @endforeach
                 </select>
             </div>
-            <div class="alert alert-soft-info" id="customer-eta">Choose a branch to see the time.</div>
+            <div class="alert alert-soft-info" id="customer-eta">{{ translate('Choose a branch to see the time.') }}</div>
             @php($showDeliveryFields = !old('delivery_type') || old('delivery_type') === 'delivery')
             <div id="delivery-fields" style="{{ $showDeliveryFields ? '' : 'display:none' }}">
                 @include('vendor-views.pos._location_request')
                 <div class="form-group">
                     <label for="cc_address">{{ translate('messages.address') }}</label>
                     @if ($callCenterMapKey)
-                        <small class="text-muted d-block mb-1">Optional. Drop a pin on the map to fill this in.</small>
+                        <small class="text-muted d-block mb-1">{{ translate('Optional. Drop a pin on the map to fill this in.') }}</small>
                     @endif
                     <textarea name="address" id="cc_address" class="form-control" rows="2" maxlength="500">{{ old('address') }}</textarea>
                 </div>
                 @if ($callCenterMapKey)
                     <div class="form-group">
-                        <label for="pac-input">Location</label>
+                        <label for="pac-input">{{ translate('Location') }}</label>
                         <div id="call-center-map" style="height: 180px;" class="rounded border"></div>
                         <input id="pac-input" class="form-control mt-1" type="text" placeholder="{{ translate('messages.search_here') }}">
                     </div>
@@ -91,9 +91,9 @@
                 <input type="hidden" name="latitude" id="cc_latitude" value="{{ old('latitude') }}">
                 <input type="hidden" name="longitude" id="cc_longitude" value="{{ old('longitude') }}">
                 <div class="form-group">
-                    <label for="zone_id">Zone</label>
+                    <label for="zone_id">{{ translate('Zone') }}</label>
                     <select name="zone_id" id="zone_id" class="form-control" data-selected="{{ old('zone_id') }}" {{ $showDeliveryFields ? 'required' : '' }}>
-                        <option value="">Select a branch first</option>
+                        <option value="">{{ translate('Select a branch first') }}</option>
                     </select>
                 </div>
                 <div class="form-group mb-2">
@@ -103,8 +103,8 @@
             </div>
         </div>
         <div class="modal-footer flex-shrink-0">
-            <button type="button" class="btn btn-outline-secondary" id="clear-customer">Clear</button>
-            <button type="submit" class="btn btn--primary" id="save-request">Save request</button>
+            <button type="button" class="btn btn-outline-secondary" id="clear-customer">{{ translate('Clear') }}</button>
+            <button type="submit" class="btn btn--primary" id="save-request">{{ translate('Save request') }}</button>
         </div>
     </form>
             </div>
@@ -123,6 +123,33 @@
         let DRIVER_FLEET = @json($callCenterDriverFleet ?? []);
         const QUOTE_URL = @json(route('vendor.call-center.quote'));
         const WAITING_URL = @json(route('vendor.call-center.waiting'));
+        const I18N = {
+            selectBranchFirst: @json(translate('Select a branch first')),
+            noZones: @json(translate('No zones for this branch')),
+            selectZone: @json(translate('Select zone')),
+            minDrive: @json(translate('min drive')),
+            chooseBranch: @json(translate('Choose a branch to see the time.')),
+            chooseZone: @json(translate('Choose a zone to see the time.')),
+            tellCustomer: @json(translate('Tell the customer:')),
+            minutes: @json(translate('minutes')),
+            kitchen: @json(translate('minutes in the kitchen')),
+            orderAhead: @json(translate('order')),
+            ordersAhead: @json(translate('orders')),
+            ahead: @json(translate('ahead')),
+            sharedOne: @json(translate('The driver takes this with 1 other order in the same zone')),
+            sharedMany: @json(translate('The driver takes this with :count other orders in the same zone')),
+            driverWait: @json(translate('minutes until the driver is free')),
+            driveZone: @json(translate('minutes to the zone')),
+            handOver: @json(translate('minutes to hand over')),
+            noDriver: @json(translate('No driver is on duty')),
+            addPhoneBranch: @json(translate('Add phone and branch')),
+            addItem: @json(translate('Add at least one item.')),
+            loading: @json(translate('Loading requests…')),
+            loadFailed: @json(translate('The requests could not be loaded.')),
+            chooseZoneBranch: @json(translate('Choose a zone for that branch.')),
+            sendRequest: @json(translate('Send this request to the selected branch? Tell the customer :minutes minutes.')),
+            cancelRequest: @json(translate('Cancel this request? The branch will not receive it.'))
+        };
         const quoteLoads = {};
 
         function refreshQuote(branchId, done) {
@@ -147,7 +174,7 @@
         function fillZones(select, branchId, selected) {
             if (!select) return;
             if (!branchId) {
-                select.innerHTML = '<option value="">Select a branch first</option>';
+                select.innerHTML = '<option value="">' + I18N.selectBranchFirst + '</option>';
                 return;
             }
             const zones = ZONES.filter(function (zone) {
@@ -155,17 +182,17 @@
             });
             select.innerHTML = '';
             if (!zones.length) {
-                select.innerHTML = '<option value="">No zones for this branch</option>';
+                select.innerHTML = '<option value="">' + I18N.noZones + '</option>';
                 return;
             }
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select zone';
+            placeholder.textContent = I18N.selectZone;
             select.appendChild(placeholder);
             zones.forEach(function (zone) {
                 const option = document.createElement('option');
                 option.value = zone.id;
-                option.textContent = zone.name + ' (' + zone.minutes + ' min drive)';
+                option.textContent = zone.name + ' (' + zone.minutes + ' ' + I18N.minDrive + ')';
                 option.dataset.minutes = zone.minutes;
                 if (String(selected) === String(zone.id)) {
                     option.selected = true;
@@ -266,14 +293,14 @@
             const type = orderType(form);
             const branchField = form ? form.querySelector('[name="restaurant_id"]') : null;
             if (!branchField || !branchField.value) {
-                target.textContent = 'Choose a branch to see the time.';
+                target.textContent = I18N.chooseBranch;
                 return null;
             }
             if (type !== 'delivery') {
                 const quote = quoteFor(branchField.value, 0, type, '');
-                let text = 'Tell the customer: ' + quote.eta + ' minutes. ' + quote.kitchen + ' minutes in the kitchen';
+                let text = I18N.tellCustomer + ' ' + quote.eta + ' ' + I18N.minutes + '. ' + quote.kitchen + ' ' + I18N.kitchen;
                 if (quote.ahead > 0) {
-                    text += ' (' + quote.ahead + (quote.ahead === 1 ? ' order' : ' orders') + ' ahead)';
+                    text += ' (' + quote.ahead + ' ' + (quote.ahead === 1 ? I18N.orderAhead : I18N.ordersAhead) + ' ' + I18N.ahead + ')';
                 }
                 text += '.';
                 target.textContent = text;
@@ -282,23 +309,23 @@
             if (!select) return null;
             const minutes = select.options[select.selectedIndex] ? select.options[select.selectedIndex].dataset.minutes : '';
             if (minutes === undefined || minutes === '') {
-                target.textContent = 'Choose a zone to see the time.';
+                target.textContent = I18N.chooseZone;
                 return null;
             }
             const quote = quoteFor(branchField.value, Number(minutes || 0), type, select.value);
-            let text = 'Tell the customer: ' + quote.eta + ' minutes. ' + quote.kitchen + ' minutes in the kitchen';
+            let text = I18N.tellCustomer + ' ' + quote.eta + ' ' + I18N.minutes + '. ' + quote.kitchen + ' ' + I18N.kitchen;
             if (quote.ahead > 0) {
-                text += ' (' + quote.ahead + (quote.ahead === 1 ? ' order' : ' orders') + ' ahead)';
+                text += ' (' + quote.ahead + ' ' + (quote.ahead === 1 ? I18N.orderAhead : I18N.ordersAhead) + ' ' + I18N.ahead + ')';
             }
             if (quote.shared > 0) {
-                text += '. The driver takes this with ' + quote.shared + (quote.shared === 1 ? ' other order' : ' other orders') + ' in the same zone';
+                text += '. ' + (quote.shared === 1 ? I18N.sharedOne : I18N.sharedMany.replace(':count', quote.shared));
             }
             if (quote.driverWait > 0) {
-                text += ', ' + quote.driverWait + ' minutes until the driver is free';
+                text += ', ' + quote.driverWait + ' ' + I18N.driverWait;
             }
-            text += ', ' + quote.drive + ' minutes to the zone and ' + (HANDOVER * quote.handovers) + ' minutes to hand over';
+            text += ', ' + quote.drive + ' ' + I18N.driveZone + ', ' + (HANDOVER * quote.handovers) + ' ' + I18N.handOver;
             if (!quote.onDuty) {
-                text += '. No driver is on duty';
+                text += '. ' + I18N.noDriver;
             }
             text += '.';
             target.textContent = text;
@@ -410,7 +437,7 @@
             if (phone) parts.push(phone);
             if (branch) parts.push(branch);
             if (zone) parts.push(zone);
-            $('#this-call-summary').text(parts.length ? parts.join(' · ') : 'Add phone and branch');
+            $('#this-call-summary').text(parts.length ? parts.join(' · ') : I18N.addPhoneBranch);
         }
 
         window.applyCustomerLocation = function (location) {
@@ -504,7 +531,7 @@
             const cartHasProduct = $('#cart').find('[data-key], .remove-From-Cart, .update-Quantity').length > 0;
             if (!cartHasProduct) {
                 event.preventDefault();
-                toastr.error('Add at least one item.');
+                toastr.error(I18N.addItem);
             }
         });
 
@@ -531,7 +558,7 @@
                     }
                 }
             }).fail(function () {
-                $('#requests-body').html('<p class="text-danger mb-0 p-3">The requests could not be loaded.</p>');
+                $('#requests-body').html('<p class="text-danger mb-0 p-3">' + I18N.loadFailed + '</p>');
             }).always(function () {
                 $('#requests-body').css('opacity', '1');
             });
@@ -566,7 +593,7 @@
         $('#open-requests').on('click', function () {
             requestStatus = 'pending';
             requestQuery = '';
-            $('#requests-body').html('<p class="text-muted mb-0 p-3">Loading requests…</p>');
+            $('#requests-body').html('<p class="text-muted mb-0 p-3">' + I18N.loading + '</p>');
             $('#requests-modal').modal('show');
             loadRequests({ status: 'pending', q: '', page: 1 });
         });
@@ -588,15 +615,15 @@
             const told = showEta(zone || this.querySelector('.cc-move-branch'), this.querySelector('.cc-move-eta'));
             if (zone && !told && told !== 0) {
                 event.preventDefault();
-                toastr.error('Choose a zone for that branch.');
+                toastr.error(I18N.chooseZoneBranch);
                 return;
             }
-            if (!confirm('Send this request to the selected branch? Tell the customer ' + told + ' minutes.')) {
+            if (!confirm(I18N.sendRequest.replace(':minutes', told))) {
                 event.preventDefault();
             }
         });
         $(document).on('submit', '.cc-cancel', function (event) {
-            if (!confirm('Cancel this request? The branch will not receive it.')) {
+            if (!confirm(I18N.cancelRequest)) {
                 event.preventDefault();
             }
         });

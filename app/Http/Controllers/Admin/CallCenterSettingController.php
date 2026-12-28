@@ -49,7 +49,7 @@ class CallCenterSettingController extends Controller
         $this->putSetting('day_start_time', substr($data['day_start_time'], 0, 5));
         $this->putSetting('day_end_time', substr($data['day_end_time'], 0, 5));
 
-        Toastr::success('Delivery time settings saved.');
+        Toastr::success(translate('Delivery time settings saved.'));
         return back();
     }
 
@@ -60,7 +60,7 @@ class CallCenterSettingController extends Controller
 
         CallCenterZone::create($data);
 
-        Toastr::success('Delivery zone added.');
+        Toastr::success(translate('Delivery zone added.'));
         return back();
     }
 
@@ -72,7 +72,7 @@ class CallCenterSettingController extends Controller
 
         $zone->update($data);
 
-        Toastr::success('Delivery zone updated.');
+        Toastr::success(translate('Delivery zone updated.'));
         return back();
     }
 
@@ -80,7 +80,7 @@ class CallCenterSettingController extends Controller
     {
         CallCenterZone::query()->findOrFail($id)->delete();
 
-        Toastr::success('Delivery zone removed.');
+        Toastr::success(translate('Delivery zone removed.'));
         return back();
     }
 
@@ -95,7 +95,7 @@ class CallCenterSettingController extends Controller
         $branchExists = TblSoftBranch::query()->where('branch_id', $data['restaurant_id'])->exists();
         if (!$branchExists) {
             throw ValidationException::withMessages([
-                'restaurant_id' => 'Branch not found.',
+                'restaurant_id' => translate('Branch not found.'),
             ]);
         }
 
@@ -116,7 +116,7 @@ class CallCenterSettingController extends Controller
 
         if ($query->exists()) {
             throw ValidationException::withMessages([
-                'name' => 'This branch already has a zone with that name.',
+                'name' => translate('This branch already has a zone with that name.'),
             ]);
         }
     }

@@ -1100,7 +1100,7 @@ class POSController extends Controller
     public function place_order(Request $request)
     {
         if (CallCenter::isAgent()) {
-            Toastr::error('Call center agents can only save requests. Use Save request instead of Place order.');
+            Toastr::error(translate('Call center agents can only save requests. Use Save request instead of Place order.'));
             return back();
         }
 

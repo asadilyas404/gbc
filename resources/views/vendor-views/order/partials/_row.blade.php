@@ -1,4 +1,4 @@
-<tr class="status-{{ $order['order_status'] }} class-all @if ($order['order_status'] === 'cooking') order-status-cooking @endif" id="order-row-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
+<tr class="status-{{ $order['order_status'] }} class-all @if ($order['order_status'] === 'cooking') order-status-cooking @endif" id="order-row-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-kitchen-status="{{ $order['kitchen_status'] }}" data-updated-at="{{ optional($order->updated_at)->format('Y-m-d H:i:s') }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
     <td class="">
         {{ $key ?? 1 }}
     </td>
@@ -118,13 +118,13 @@
         @if ($deliveryStatus === '—')
             <span>-</span>
         @elseif ($deliveryStatus === 'Handed over')
-            <span class="badge badge-soft-success">{{ $deliveryStatus }}</span>
+            <span class="badge badge-soft-success">{{ translate($deliveryStatus) }}</span>
         @elseif ($deliveryStatus === 'Picked up')
-            <span class="badge badge-soft-warning">{{ $deliveryStatus }}</span>
+            <span class="badge badge-soft-warning">{{ translate($deliveryStatus) }}</span>
         @elseif ($deliveryStatus === 'Assigned')
-            <span class="badge badge-soft-info">{{ $deliveryStatus }}</span>
+            <span class="badge badge-soft-info">{{ translate($deliveryStatus) }}</span>
         @else
-            <span class="badge badge-soft-secondary">{{ $deliveryStatus }}</span>
+            <span class="badge badge-soft-secondary">{{ translate($deliveryStatus) }}</span>
         @endif
     </td>
     <td class="">
@@ -138,7 +138,7 @@
             @if ($order['order_type'] === 'delivery' && !in_array($order['order_status'], ['canceled', 'failed', 'refunded'], true) && \App\Services\CallCenter::canSeeBranchInbox())
                 <button type="button" class="btn action-btn assign-driver-btn {{ $order['driver_employee_id'] ? 'btn-outline-success' : 'btn--primary btn-outline-primary' }}"
                     data-order-id="{{ $order['id'] }}" data-assigned="{{ $order['driver_employee_id'] ? '1' : '0' }}"
-                    title="{{ $order['driver_employee_id'] ? 'Assigned driver' : 'Assign driver' }}">
+                    title="{{ $order['driver_employee_id'] ? translate('Assigned driver') : translate('Assign driver') }}">
                     <i class="tio-bike"></i>
                 </button>
             @endif

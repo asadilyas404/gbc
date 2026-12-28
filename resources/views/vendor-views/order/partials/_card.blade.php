@@ -1,4 +1,4 @@
-<div class="col-md-6 col-xl-4 p-2" id="order-card-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
+<div class="col-md-6 col-xl-4 p-2" id="order-card-{{ $order['id'] }}" data-order-id="{{ $order['id'] }}" data-order-status="{{ $order['order_status'] }}" data-payment-status="{{ $order['payment_status'] }}" data-kitchen-status="{{ $order['kitchen_status'] }}" data-updated-at="{{ optional($order->updated_at)->format('Y-m-d H:i:s') }}" data-delivery-stamp="{{ \App\Services\CallCenter::deliveryStamp($order) }}">
     @php
         $authId = auth('vendor')->id() ?? auth('vendor_employee')->id();
     @endphp
@@ -69,8 +69,9 @@
                 {{ $order->order_type ?? '-' }}
             </div>
             <div class="text-muted">
-                <strong>Delivery status:</strong>
-                {{ \App\Services\CallCenter::deliveryStatus($order) }}
+                <strong>{{ translate('Delivery status') }}:</strong>
+                @php($cardDeliveryStatus = \App\Services\CallCenter::deliveryStatus($order))
+                {{ $cardDeliveryStatus === '—' ? $cardDeliveryStatus : translate($cardDeliveryStatus) }}
             </div>
             <!-- Amount -->
             <div class="d-flex justify-content-between align-items-center mb-2">
@@ -101,7 +102,7 @@
                 @if ($order['order_type'] === 'delivery' && !in_array($order['order_status'], ['canceled', 'failed', 'refunded'], true) && \App\Services\CallCenter::canSeeBranchInbox())
                     <button type="button" class="btn btn-md assign-driver-btn {{ $order['driver_employee_id'] ? 'btn-outline-success' : 'btn-outline-primary' }}"
                         data-order-id="{{ $order['id'] }}" data-assigned="{{ $order['driver_employee_id'] ? '1' : '0' }}"
-                        title="{{ $order['driver_employee_id'] ? 'Assigned driver' : 'Assign driver' }}">
+                        title="{{ $order['driver_employee_id'] ? translate('Assigned driver') : translate('Assign driver') }}">
                         <i class="tio-bike"></i>
                     </button>
                 @endif

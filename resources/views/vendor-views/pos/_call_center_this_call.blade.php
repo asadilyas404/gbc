@@ -31,6 +31,9 @@
                 <label for="cc_customer_phone">{{ translate('phone') }}</label>
                 <input type="text" name="customer_phone" id="cc_customer_phone" class="form-control" maxlength="30" required
                     value="{{ old('customer_phone') }}" placeholder="{{ translate('Filled from the customer search') }}" autocomplete="off">
+                <div class="invalid-feedback">
+                    Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.
+                </div>
             </div>
             <div class="form-group">
                 <label for="cc_customer_name">{{ translate('Customer Name') }}</label>
@@ -144,6 +147,7 @@
             noDriver: @json(translate('No driver is on duty')),
             addPhoneBranch: @json(translate('Add phone and branch')),
             addItem: @json(translate('Add at least one item.')),
+            invalidPhone: 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.',
             loading: @json(translate('Loading requests…')),
             loadFailed: @json(translate('The requests could not be loaded.')),
             chooseZoneBranch: @json(translate('Choose a zone for that branch.')),
@@ -345,6 +349,39 @@
             showEta(document.getElementById('zone_id'), document.getElementById('customer-eta'));
         }
 
+        const DELIVERY_FEE_URL = @json(route('vendor.pos.delivery-fee'));
+        let deliveryFeeTimer = null;
+
+        function currentCallDeliveryFee() {
+            if (orderType(document.getElementById('request-form')) !== 'delivery') {
+                return 0;
+            }
+            const field = document.getElementById('cc_delivery_fee');
+            const value = field ? parseFloat(field.value) : 0;
+            return isNaN(value) || value < 0 ? 0 : value;
+        }
+
+        function syncCallDeliveryFeeToCart() {
+            $.ajax({
+                url: DELIVERY_FEE_URL,
+                type: 'POST',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    delivery_fee: currentCallDeliveryFee()
+                },
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).done(function () {
+                if (typeof updateCart === 'function') {
+                    updateCart();
+                }
+            });
+        }
+
+        function scheduleCallDeliveryFeeSync() {
+            clearTimeout(deliveryFeeTimer);
+            deliveryFeeTimer = setTimeout(syncCallDeliveryFeeToCart, 350);
+        }
+
         function saveDraft() {
             const draft = {};
             ['cc_customer_name', 'cc_customer_phone', 'cc_address', 'restaurant_id', 'zone_id', 'cc_delivery_fee', 'cc_latitude', 'cc_longitude'].forEach(function (id) {
@@ -355,6 +392,7 @@
             draft.delivery_type = orderType ? orderType.value : '';
             sessionStorage.setItem('call-center-draft', JSON.stringify(draft));
         }
+        window.saveCallCenterDraft = saveDraft;
 
         function clearCustomer() {
             ['cc_customer_name', 'cc_customer_phone', 'cc_address', 'cc_latitude', 'cc_longitude'].forEach(function (id) {
@@ -486,6 +524,9 @@
         fillZones(document.getElementById('zone_id'), $('#restaurant_id').val(), $('#zone_id').data('selected') || draft.zone_id || '');
         syncDeliveryFields();
         updateCallSummary();
+        $(function () {
+            syncCallDeliveryFeeToCart();
+        });
 
         @if ($callOpen)
         $('#this-call-modal').modal('show');
@@ -512,7 +553,10 @@
         $('#request-form').on('change', 'input[name="delivery_type"]', function () {
             syncDeliveryFields();
             saveDraft();
+            syncCallDeliveryFeeToCart();
         });
+        $('#cc_delivery_fee').on('input', scheduleCallDeliveryFeeSync);
+        $('#cc_delivery_fee').on('change blur', syncCallDeliveryFeeToCart);
         $('#request-form').on('keydown', 'input', function (event) {
             if (event.key === 'Enter') event.preventDefault();
         });
@@ -532,7 +576,25 @@
             if (!cartHasProduct) {
                 event.preventDefault();
                 toastr.error(I18N.addItem);
+                return;
             }
+            const phoneField = document.getElementById('cc_customer_phone');
+            if (phoneField && typeof window.isValidPosPhone === 'function' && !window.isValidPosPhone(phoneField.value)) {
+                event.preventDefault();
+                phoneField.classList.add('is-invalid');
+                phoneField.focus();
+                toastr.error(I18N.invalidPhone);
+            }
+        });
+
+        $('#cc_customer_phone').on('keyup blur input', function () {
+            if (typeof window.isValidPosPhone !== 'function') {
+                return;
+            }
+            const value = String(this.value || '').trim();
+            const invalid = value !== '' && !window.isValidPosPhone(value);
+            this.classList.toggle('is-invalid', invalid);
+            this.classList.toggle('is-valid', value !== '' && !invalid);
         });
 
         let requestStatus = 'pending';

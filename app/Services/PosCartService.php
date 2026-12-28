@@ -8,6 +8,23 @@ use Illuminate\Validation\ValidationException;
 
 class PosCartService
 {
+    public function deliveryFee($cart, $address = null): float
+    {
+        if ($cart instanceof \Illuminate\Support\Collection) {
+            if ($cart->has('delivery_fee') && $cart->get('delivery_fee') !== null && $cart->get('delivery_fee') !== '') {
+                return round((float) $cart->get('delivery_fee'), 3);
+            }
+        } elseif (is_array($cart) && array_key_exists('delivery_fee', $cart) && $cart['delivery_fee'] !== null && $cart['delivery_fee'] !== '') {
+            return round((float) $cart['delivery_fee'], 3);
+        }
+
+        if (is_array($address) && isset($address['delivery_fee']) && $address['delivery_fee'] !== null && $address['delivery_fee'] !== '') {
+            return round((float) $address['delivery_fee'], 3);
+        }
+
+        return 0.0;
+    }
+
     public function nonnegative($value, string $field): float
     {
         if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0) {

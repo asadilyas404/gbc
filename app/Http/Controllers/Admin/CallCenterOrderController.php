@@ -373,6 +373,11 @@ class CallCenterOrderController extends Controller
         $data = $request->validate($rules);
         $data['customer_name'] = trim((string) ($data['customer_name'] ?? ''));
         $data['customer_phone'] = trim($data['customer_phone']);
+        if (!CallCenter::isValidPosPhone($data['customer_phone'])) {
+            throw ValidationException::withMessages([
+                'customer_phone' => 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.',
+            ]);
+        }
         $address = $delivery ? trim((string) ($data['address'] ?? '')) : '';
         $data['address'] = $address === '' ? null : $address;
         $data['delivery_fee'] = $delivery ? $data['delivery_fee'] : 0;
@@ -421,6 +426,11 @@ class CallCenterOrderController extends Controller
             'phone' => 'required|string|max:30',
         ]);
         $phone = trim($data['phone']);
+        if (!CallCenter::isValidPosPhone($phone)) {
+            return response()->json([
+                'message' => 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.',
+            ], 422);
+        }
         $customerId = $this->rememberCustomer('', $phone, null);
         if (!$customerId) {
             return response()->json(['message' => translate('The customer could not be saved.')], 422);

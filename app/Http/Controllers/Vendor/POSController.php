@@ -1050,9 +1050,27 @@ class POSController extends Controller
     public function update_delivery_fee(Request $request)
     {
         $request->validate(['delivery_fee' => 'required|numeric|min:0']);
+        $fee = round((float) $request->delivery_fee, 3);
         $cart = $request->session()->get('cart', collect([]));
-        $cart['delivery_fee'] = $request->delivery_fee;
+        if (!($cart instanceof \Illuminate\Support\Collection)) {
+            $cart = collect($cart);
+        }
+
+        if ($request->session()->has('address')) {
+            $address = $request->session()->get('address');
+            $address['delivery_fee'] = $fee;
+            $request->session()->put('address', $address);
+            unset($cart['delivery_fee']);
+        } else {
+            $cart['delivery_fee'] = $fee;
+        }
+
         $request->session()->put('cart', $cart);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['delivery_fee' => $fee]);
+        }
+
         return back();
     }
 
@@ -1356,8 +1374,7 @@ class POSController extends Controller
             $order->order_taken_by = $order->order_taken_by ?? $authUserId;
             $order->zone_id = $restaurant->zone_id;
             $order->session_id = $order->session_id ?? $activeSession->session_id;
-            $order->delivery_charge = isset($address) ? $address['delivery_fee'] : 0;
-            $order->delivery_charge += isset($cart['delivery_fee']) ? $cart['delivery_fee'] : 0;
+            $order->delivery_charge = (new PosCartService())->deliveryFee($cart, isset($address) ? $address : null);
             // $order->original_delivery_charge = isset($address) ? $address['delivery_fee'] : 0;
             $order->original_delivery_charge = 0;
             $order->delivery_address = isset($address) ? json_encode($address) : null;
@@ -1912,18 +1929,17 @@ class POSController extends Controller
 
         $cartSession = collect($cart);
 
-        $addressFee = 0;
+        $deliveryCharge = round((float) $order->delivery_charge, 3);
         if ($order->delivery_address) {
             $deliveryAddress = json_decode($order->delivery_address, true);
             if ($deliveryAddress && is_array($deliveryAddress)) {
-                $addressFee = round((float) ($deliveryAddress['delivery_fee'] ?? 0), 3);
+                $deliveryAddress['delivery_fee'] = $deliveryCharge;
                 session()->put('address', $deliveryAddress);
+            } elseif ($deliveryCharge > 0) {
+                $cartSession['delivery_fee'] = $deliveryCharge;
             }
-        }
-
-        $cartFee = round((float) $order->delivery_charge - $addressFee, 3);
-        if ($cartFee > 0) {
-            $cartSession['delivery_fee'] = $cartFee;
+        } elseif ($deliveryCharge > 0) {
+            $cartSession['delivery_fee'] = $deliveryCharge;
         }
 
         if ($order->restaurant_discount_amount > 0) {
@@ -1958,6 +1974,11 @@ class POSController extends Controller
             'phone' => 'required',
             'email' => 'nullable|email',
         ]);
+        if (!CallCenter::isValidPosPhone($request->phone)) {
+            throw ValidationException::withMessages([
+                'phone' => 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.',
+            ]);
+        }
         $authUserId = Auth::guard('vendor')->id() ?? Auth::guard('vendor_employee')->id();
         $branchId = Helpers::get_restaurant_id();
         $customerName = $request['f_name'] ?? 'Customer - ' . $request['phone'];

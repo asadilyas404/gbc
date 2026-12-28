@@ -109,10 +109,12 @@
 
 <?php
 $add = false;
+$address = null;
 if (session()->has('address') && count(session()->get('address')) > 0) {
     $add = true;
-    $delivery_fee += session()->get('address')['delivery_fee'];
+    $address = session()->get('address');
 }
+$delivery_fee = (new \App\Services\PosCartService())->deliveryFee($cart, $address);
 $total = $subtotal + $addon_price;
 $discountSubtotal = $discountService->eligibleSubtotal($cart);
 $saleError = null;
@@ -153,9 +155,7 @@ try {
     $additional_charge = 0;
 }
 
-if (empty($callCenterMode)) {
-    $total = max(0, $total + $delivery_fee);
-}
+$total = max(0, $total + $delivery_fee);
 if (isset($cart['paid'])) {
     $paid = $cart['paid'];
     $change = $total + $tax_a + $additional_charge - $paid;
@@ -187,14 +187,12 @@ if (isset($cart['paid'])) {
 
             <dt class="col-6 font-regular">{{ translate('messages.discount') }} :</dt>
             <dd class="col-6 text-right">- {{ Helpers::format_currency(round($discount_on_product, 3)) }}</dd>
-            @if (empty($callCenterMode))
-                <dt class="col-6 font-regular">{{ translate('messages.delivery_fee') }} :</dt>
-                <dd class="col-6 text-right" id="delivery_price">
-                    <button class="btn btn-sm" type="button" data-toggle="modal" data-target="#add-delivery-fee"><i
-                            class="tio-edit"></i></button>
-                    + {{ Helpers::format_currency(round($delivery_fee, 3)) }}
-                </dd>
-            @endif
+            <dt class="col-6 font-regular">{{ translate('messages.delivery_fee') }} :</dt>
+            <dd class="col-6 text-right" id="delivery_price" data-delivery-fee="{{ round($delivery_fee, 3) }}">
+                <button class="btn btn-sm" type="button" data-toggle="modal" data-target="#add-delivery-fee"><i
+                        class="tio-edit"></i></button>
+                + {{ Helpers::format_currency(round($delivery_fee, 3)) }}
+            </dd>
 
             <dt class="col-6 font-regular">{{ translate('messages.extra_discount') }} :
                 @if(!$extraDiscountEnabled)<small class="text-muted">(Disabled)</small>@endif

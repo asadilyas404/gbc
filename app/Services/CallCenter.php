@@ -106,6 +106,14 @@ class CallCenter
         return [$startToday, $endToday];
     }
 
+    public static function isValidPosPhone(?string $phone): bool
+    {
+        $value = preg_replace('/[^\d+]/', '', (string) $phone);
+        $value = preg_replace('/(?!^)\+/', '', (string) $value);
+
+        return (bool) preg_match('/^(?:(?:\+?968)?[79]\d{7}|00[1-9]\d{7,14})$/', (string) $value);
+    }
+
     public static function whatsappDigits(?string $phone): ?string
     {
         $digits = preg_replace('/\D+/', '', (string) $phone);

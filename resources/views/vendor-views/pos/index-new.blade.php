@@ -452,6 +452,9 @@
                             <button class="btn btn--primary" data-toggle="modal"
                                 data-target="#add-customer" @if(!empty($orderPartner)) disabled @endif>{{ translate('Add New Customer') }}</button>
                         </div>
+                        <div id="cart-phone-feedback" class="invalid-feedback px-2 d-none">
+                            Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.
+                        </div>
                         @if (empty($callCenterMode))
                             <div id="pos-location-request-panel" class="mx-2 mb-2 p-2 border rounded bg-light"
                                 data-create-url="{{ route('vendor.pos.location-request.store') }}"
@@ -761,10 +764,13 @@
                                 </div>
                                 <div class="col-12 col-lg-6">
                                     <div class="form-group">
-                                        <label for="phone" class="input-label">{{ translate('phone') }}<span
+                                        <label for="add-customer-phone" class="input-label">{{ translate('phone') }}<span
                                                 class="input-label-secondary text-danger">*</span></label>
-                                        <input id="phone" type="tel" name="phone" class="form-control"
+                                        <input id="add-customer-phone" type="tel" name="phone" class="form-control"
                                             value="{{ old('phone') }}" placeholder="{{ translate('phone') }}" required>
+                                        <div class="invalid-feedback">
+                                            Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1830,6 +1836,35 @@
             });
         }
 
+        $(document).on('submit', '#add-delivery-fee form', function (event) {
+            event.preventDefault();
+            const form = this;
+            $.ajax({
+                url: form.action,
+                type: 'POST',
+                data: $(form).serialize(),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).done(function (data) {
+                $('#add-delivery-fee').modal('hide');
+                const fee = data && data.delivery_fee !== undefined ? data.delivery_fee : $('#delivery_fee_input').val();
+                const callFee = document.getElementById('cc_delivery_fee');
+                if (callFee) {
+                    callFee.value = fee;
+                    if (typeof window.saveCallCenterDraft === 'function') {
+                        window.saveCallCenterDraft();
+                    }
+                }
+                updateCart();
+            }).fail(function (xhr) {
+                const message = xhr.responseJSON && xhr.responseJSON.message
+                    ? xhr.responseJSON.message
+                    : (xhr.responseJSON && xhr.responseJSON.errors && xhr.responseJSON.errors.delivery_fee
+                        ? xhr.responseJSON.errors.delivery_fee[0]
+                        : 'Failed to update delivery fee');
+                toastr.error(message);
+            });
+        });
+
 
         $(document).on('click', '.delivery-Address-Store', function() {
             const button = $(this);
@@ -1984,6 +2019,14 @@
             }
         });
 
+        window.isValidPosPhone = function (value) {
+            value = String(value || '').replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+            if (String(value).trim() === '') {
+                return true;
+            }
+            return /^(?:(?:\+?968)?[79]\d{7}|00[1-9]\d{7,14})$/.test(value);
+        };
+
         $('.js-data-example-ajax').select2({
             ajax: {
                 url: '{{ !empty($callCenterMode) ? route('vendor.call-center.customers') : route('vendor.pos.customers') }}',
@@ -2030,8 +2073,11 @@
                 noResults: function() {
                     const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
                     const digits = term.replace(/\D+/g, '');
-                    if (digits.length >= 7) {
+                    if (digits.length >= 7 && typeof window.isValidPosPhone === 'function' && window.isValidPosPhone(term)) {
                         return @json(translate('No customer found.')) + ' <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">' + @json(translate('Add new')) + '</button>';
+                    }
+                    if (digits.length >= 7) {
+                        return 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.';
                     }
                     return 'No results found';
                 }
@@ -2173,6 +2219,10 @@
             event.stopPropagation();
             const phone = String($(this).data('phone') || '').trim();
             if (!phone) {
+                return;
+            }
+            if (typeof window.isValidPosPhone === 'function' && !window.isValidPosPhone(phone)) {
+                toastr.error('Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.');
                 return;
             }
             const $button = $(this);
@@ -2400,7 +2450,12 @@
             let form = $('#product_form');
             let formData = form.serialize();
             const addedName = $('#f_name').val();
-            const addedPhone = $('#phone').val();
+            const addedPhone = $('#add-customer-phone').val();
+            if (typeof window.isValidPosPhone === 'function' && !window.isValidPosPhone(addedPhone)) {
+                $('#add-customer-phone').addClass('is-invalid').removeClass('is-valid');
+                toastr.error('Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.');
+                return false;
+            }
 
             $.ajax({
                 url: form.attr('action'),
@@ -2466,8 +2521,11 @@
                             noResults: function() {
                                 const term = ($('.select2-container--open .select2-search__field').val() || '').trim();
                                 const digits = term.replace(/\D+/g, '');
-                                if (digits.length >= 7) {
+                                if (digits.length >= 7 && typeof window.isValidPosPhone === 'function' && window.isValidPosPhone(term)) {
                                     return @json(translate('No customer found.')) + ' <button type="button" class="btn btn-sm btn--primary cc-add-customer" data-phone="' + $('<div>').text(term).html() + '">' + @json(translate('Add new')) + '</button>';
+                                }
+                                if (digits.length >= 7) {
+                                    return 'Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.';
                                 }
                                 return 'No results found';
                             }
@@ -2620,6 +2678,7 @@
             );
 
             const phoneInput = document.getElementById('phone');
+            const addCustomerPhone = document.getElementById('add-customer-phone');
             $(document).on('submit', 'form#order_place', function (e) {
                 const form = this;
                 const $form = $(form);
@@ -2834,14 +2893,82 @@
                 */
             });
 
-            phoneInput.addEventListener('keyup', validatePhone);
-            phoneInput.addEventListener('blur', validatePhone);
+            if (phoneInput) {
+                phoneInput.addEventListener('keyup', validatePhone);
+                phoneInput.addEventListener('blur', validatePhone);
+            }
+            if (addCustomerPhone) {
+                const validateAddCustomerPhone = function () {
+                    const value = normalizePosPhone(addCustomerPhone.value);
+                    addCustomerPhone.value = value;
+                    if (value.trim() === '') {
+                        addCustomerPhone.classList.remove('is-valid', 'is-invalid');
+                        return true;
+                    }
+                    const valid = isValidPosPhone(value);
+                    addCustomerPhone.classList.toggle('is-valid', valid);
+                    addCustomerPhone.classList.toggle('is-invalid', !valid);
+                    return valid;
+                };
+                addCustomerPhone.addEventListener('keyup', validateAddCustomerPhone);
+                addCustomerPhone.addEventListener('blur', validateAddCustomerPhone);
+            }
+
+            function normalizePosPhone(value) {
+                value = String(value || '').replace(/[^\d+]/g, '');
+                return value.replace(/(?!^)\+/g, '');
+            }
+
+            function isValidPosPhone(value) {
+                value = normalizePosPhone(value);
+                if (value.trim() === '') {
+                    return true;
+                }
+                return /^(?:(?:\+?968)?[79]\d{7}|00[1-9]\d{7,14})$/.test(value);
+            }
+
+            function looksLikePhone(value) {
+                value = String(value || '').trim();
+                return value !== '' && /^[+\d\s-]+$/.test(value) && /\d/.test(value);
+            }
+
+            function showCartPhoneFeedback(invalid) {
+                const feedback = document.getElementById('cart-phone-feedback');
+                const search = document.querySelector('.add--customer-btn .select2-selection');
+                if (feedback) {
+                    feedback.classList.toggle('d-none', !invalid);
+                    feedback.classList.toggle('d-block', invalid);
+                }
+                if (search) {
+                    search.classList.toggle('is-invalid', invalid);
+                }
+            }
+
+            function validateCartPhoneSearch(raw) {
+                if (!looksLikePhone(raw)) {
+                    showCartPhoneFeedback(false);
+                    return true;
+                }
+                const valid = isValidPosPhone(raw);
+                showCartPhoneFeedback(!valid);
+                return valid;
+            }
+
+            window.isValidPosPhone = isValidPosPhone;
+            window.validateCartPhoneSearch = validateCartPhoneSearch;
+
+            $(document).on('keyup blur', '.select2-container--open .select2-search__field', function () {
+                if (!$('#customer').length || !$('#customer').data('select2') || !$('#customer').select2('isOpen')) {
+                    return;
+                }
+                validateCartPhoneSearch(this.value);
+            });
+            $('#customer').on('select2:close', function () {
+                showCartPhoneFeedback(false);
+            });
 
             function validatePhone() {
-                let value = phoneInput.value.replace(/[^\d+]/g, '');
-
-                // Allow + only as the first character
-                value = value.replace(/(?!^)\+/g, '');
+                let value = normalizePosPhone(phoneInput.value);
 
                 phoneInput.value = value;
 
@@ -2853,13 +2980,11 @@
                     return true;
                 }
 
-                var omanMobileRegex = /^(?:(?:\+?968)?[79]\d{7}|00[1-9]\d{7,14})$/;
-
                 var validFeedback = phoneInput
                 .closest('.form-group')
                 ?.querySelector('.valid-feedback');
 
-                if (omanMobileRegex.test(value)) {
+                if (isValidPosPhone(value)) {
                     phoneInput.classList.add('is-valid');
                     phoneInput.classList.remove('is-invalid');
                     phoneInput.setCustomValidity('');

@@ -334,6 +334,38 @@ class DriverDesk
         return $order->id . '|' . md5(implode('|', $parts));
     }
 
+    public static function orderNeedsRecheck(Order $order): bool
+    {
+        $actionAt = null;
+        foreach ([$order->driver_assigned_at, $order->driver_picked_at, $order->driver_handed_at] as $time) {
+            if (!$time) {
+                continue;
+            }
+            if (!$actionAt || Carbon::parse($time)->gt(Carbon::parse($actionAt))) {
+                $actionAt = $time;
+            }
+        }
+        if (!$actionAt) {
+            return false;
+        }
+
+        $contentAt = $order->updated_at;
+        foreach ($order->details as $detail) {
+            if ($detail->updated_at && (!$contentAt || Carbon::parse($detail->updated_at)->gt(Carbon::parse($contentAt)))) {
+                $contentAt = $detail->updated_at;
+            }
+        }
+        $posUpdated = optional($order->pos_details)->updated_at;
+        if ($posUpdated && (!$contentAt || Carbon::parse($posUpdated)->gt(Carbon::parse($contentAt)))) {
+            $contentAt = $posUpdated;
+        }
+        if (!$contentAt) {
+            return false;
+        }
+
+        return Carbon::parse($contentAt)->gt(Carbon::parse($actionAt));
+    }
+
     public static function orderNote(Order $order): string
     {
         $note = trim((string) $order->order_note);

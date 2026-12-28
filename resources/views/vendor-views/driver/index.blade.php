@@ -74,6 +74,7 @@
     </div>
     <style>
         .driver-order-new { background: #fff7ed; border-radius: 0.5rem; }
+        .driver-order-updated { cursor: pointer; }
         .call-request-alert-btn { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid #d9e2ef; background: #fff; color: #1e2022; border-radius: 2rem; padding: 0.4rem 0.9rem; font-weight: 600; }
         .call-request-count { min-width: 1.4rem; height: 1.4rem; padding: 0 0.35rem; border-radius: 1rem; background: #e7eaf3; color: #1e2022; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; }
     </style>
@@ -97,6 +98,51 @@
         let loading = false;
         let audioUnlocked = false;
         let pendingRing = false;
+        const ackKey = 'driverUpdatedAck';
+
+        function readAck() {
+            try {
+                return JSON.parse(localStorage.getItem(ackKey) || '{}') || {};
+            } catch (error) {
+                return {};
+            }
+        }
+
+        function writeAck(ack) {
+            try {
+                localStorage.setItem(ackKey, JSON.stringify(ack));
+            } catch (error) {}
+        }
+
+        function applyUpdatedBadges() {
+            const ack = readAck();
+            box.querySelectorAll('.driver-order').forEach(function (row) {
+                const badge = row.querySelector('.driver-order-updated');
+                if (!badge) return;
+                const id = row.getAttribute('data-order-id');
+                const orderStamp = row.getAttribute('data-order-stamp') || '';
+                if (ack[id] && ack[id] === orderStamp) {
+                    badge.classList.add('d-none');
+                    row.classList.remove('driver-order-new');
+                } else {
+                    badge.classList.remove('d-none');
+                    row.classList.add('driver-order-new');
+                }
+            });
+        }
+
+        function acknowledgeOrder(row) {
+            if (!row) return;
+            const id = row.getAttribute('data-order-id');
+            const orderStamp = row.getAttribute('data-order-stamp') || '';
+            const badge = row.querySelector('.driver-order-updated');
+            if (!id || !badge || badge.classList.contains('d-none')) return;
+            const ack = readAck();
+            ack[id] = orderStamp;
+            writeAck(ack);
+            badge.classList.add('d-none');
+            row.classList.remove('driver-order-new');
+        }
 
         function soundSaved() {
             try {
@@ -216,6 +262,7 @@
                 stamp = nextStamp;
                 box.setAttribute('data-stamp', stamp);
                 box.setAttribute('data-ids', (data.ids || []).join(','));
+                applyUpdatedBadges();
                 applyDuty(data);
             }).always(function () {
                 loading = false;
@@ -225,6 +272,15 @@
         $('#open-driver-delivered').on('click', function () {
             $('#driver-delivered-modal').modal('show');
         });
+
+        box.addEventListener('click', function (event) {
+            if (event.target.closest('a, button, form, input, textarea, select')) {
+                return;
+            }
+            acknowledgeOrder(event.target.closest('.driver-order'));
+        });
+
+        applyUpdatedBadges();
 
         setInterval(refreshDeliveries, 15000);
 

@@ -29,10 +29,14 @@
     $orderNote = \App\Services\DriverDesk::orderNote($order);
     $ready = $order->kitchen_status === 'ready' || $order->order_status === 'ready';
     $history = $history ?? false;
+    $needsRecheck = !$history && \App\Services\DriverDesk::orderNeedsRecheck($order);
 @endphp
 <div class="d-flex justify-content-between align-items-start border-bottom py-3">
     <div>
         <div>
+            @if ($needsRecheck)
+                <span class="badge badge-soft-danger driver-order-updated mr-1" title="{{ translate('This order was updated. Check the details.') }}">{{ translate('Updated') }}</span>
+            @endif
             <strong>{{ $name ?: translate('Customer') }}</strong>
             @if ($phone)
                 · <a href="tel:{{ $phone }}">{{ $phone }}</a>

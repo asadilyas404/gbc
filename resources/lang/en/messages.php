@@ -6889,4 +6889,6 @@
   'minutes to the zone' => 'minutes to the zone',
   'minutes until the driver is free' => 'minutes until the driver is free',
   'still to hand over' => 'still to hand over',
+  'Updated' => 'Updated',
+  'This order was updated. Check the details.' => 'This order was updated. Check the details.',
 );

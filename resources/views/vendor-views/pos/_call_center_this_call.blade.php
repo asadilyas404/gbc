@@ -609,7 +609,7 @@
             $('#requests-body').css('opacity', '0.6');
             return $.get(WAITING_URL, { status: requestStatus, q: requestQuery, page: page }).done(function (data) {
                 $('#requests-body').html(data.html);
-                $('#requests-count').text(data.total);
+                $('#requests-count').text(data.pending);
                 prepareMoves(document.getElementById('requests-body'));
                 if (options.focus) {
                     const input = document.getElementById('cc-request-search');

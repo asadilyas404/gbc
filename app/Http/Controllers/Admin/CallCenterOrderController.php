@@ -75,7 +75,7 @@ class CallCenterOrderController extends Controller
                     'rejected' => $rejected,
                 ],
             ])->render(),
-            'total' => $pending + $rejected,
+            'total' => $pending,
             'pending' => $pending,
             'accepted' => $accepted,
             'rejected' => $rejected,

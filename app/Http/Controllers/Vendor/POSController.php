@@ -221,7 +221,7 @@ class POSController extends Controller
                 ? CallCenterZone::query()->orderBy('name')->get()
                 : collect();
             $callCenterWaitingCount = $callCenterInstalled
-                ? OrderRequest::query()->whereIn('status', ['pending', 'rejected'])->count()
+                ? OrderRequest::query()->where('status', 'pending')->count()
                 : 0;
             $callCenterPreparationMinutes = $callCenterInstalled ? CallCenter::preparationMinutes() : 20;
             $callCenterHandoverMinutes = $callCenterInstalled ? CallCenter::handoverMinutes() : 5;

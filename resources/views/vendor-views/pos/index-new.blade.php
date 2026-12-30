@@ -456,7 +456,7 @@
                             Enter a valid Oman or international mobile number, such as 91234567 or 00923312345678.
                         </div>
                         @if (empty($callCenterMode))
-                            <div id="pos-location-request-panel" class="mx-2 mb-2 p-2 border rounded bg-light"
+                            <div id="pos-location-request-panel" class="mx-2 mb-2 p-2 border rounded bg-light d-none"
                                 data-create-url="{{ route('vendor.pos.location-request.store') }}"
                                 data-status-url-template="{{ route('vendor.pos.location-request.status', ['locationRequestId' => '__LOCATION_REQUEST_ID__']) }}"
                                 data-draft-order-id="{{ $editingOrder->id ?? '' }}">

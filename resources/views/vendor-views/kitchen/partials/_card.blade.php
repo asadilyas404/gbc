@@ -1,8 +1,18 @@
 @php
     $total_variation_addon_price = 0;
+    $orderTypeLabels = [
+        'take_away' => 'Take Away',
+        'delivery' => 'Delivery',
+        'dine_in' => 'Dining',
+    ];
+    $orderTypeKey = in_array($order->order_type, array_keys($orderTypeLabels), true)
+        ? $order->order_type
+        : 'other';
+    $orderTypeClass = str_replace('_', '-', $orderTypeKey);
+    $orderTypeLabel = $orderTypeLabels[$orderTypeKey] ?? 'Other';
 @endphp
-<div class="col-12 col-md-6 col-lg-4 mb-2" id="order_{{ $order->id }}" data-order-id="{{ $order->id }}" data-kitchen-status="{{ $order->kitchen_status }}" data-order-status="{{ $order->order_status }}">
-    <div class="card" id="{{ $order->kitchen_status }}">
+<div class="col-12 col-md-6 col-lg-4 mb-2" id="order_{{ $order->id }}" data-order-id="{{ $order->id }}" data-order-type="{{ $orderTypeKey }}" data-kitchen-status="{{ $order->kitchen_status }}" data-order-status="{{ $order->order_status }}">
+    <div class="card kitchen-order-card order-type-{{ $orderTypeClass }}" id="{{ $order->kitchen_status }}">
         <div class="card-body">
             <div class="d-flex justify-content-between">
                 <div>
@@ -19,11 +29,10 @@
                     </p>
                 </div>
                 <div class="text-right">
+                    <p class="mb-0 kitchen-order-type-label"><strong>{{ $orderTypeLabel }}</strong></p>
                     <p class="mb-0">
                         @if (isset($order->partner) && !empty($order->partner))
                             {{ $order->partner->partner_name }}
-                        @else
-                            {{ isset($data['order_type'][$order->order_type]) ? $data['order_type'][$order->order_type] : '' }}
                         @endif
                     </p>
                     <p class="mb-0">OMR {{ number_format($order->order_amount, 3) }} </p>

@@ -577,7 +577,7 @@
             var container = $(this).closest('.add-on-container');
             var input = container.find('.variation-addon-input');
             var current = Math.max(1, parseInt(input.val(), 10) || previousQuantity);
-            var scaled = Math.max(1, Math.round(current * ratio));
+            var scaled = Math.max(quantity, Math.round(current * ratio));
             input.val(scaled);
             $(this).attr('data-quantity-mode', scaled === quantity ? 'food' : 'manual');
             container.find('input[name^="variation_addon_mode"]').val(scaled === quantity ? 'food' : 'manual');
@@ -605,12 +605,16 @@
         var addonQuantityEnabled = @json($addonQuantityEnabled);
         $('input[name^="variation_addon_quantity"]').each(function() {
             var checkbox = $(this).closest('.add-on-container').find('input.variation-addon-checkbox');
-            if (!addonQuantityEnabled || checkbox.attr('data-quantity-mode') !== 'manual') {
-                $(this).val(quantity);
-                checkbox.attr('data-quantity-mode', 'food');
-                $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val('food');
-            }
-            $(this).siblings('.variation-addon-quantity-badge').text($(this).val());
+            var isManual = addonQuantityEnabled && checkbox.attr('data-quantity-mode') === 'manual';
+            var addonQuantity = isManual
+                ? Math.max(quantity, parseInt($(this).val(), 10) || quantity)
+                : quantity;
+            $(this).val(addonQuantity);
+            checkbox.attr('data-quantity-mode', addonQuantity === quantity ? 'food' : 'manual');
+            $(this).closest('.add-on-container').find('input[name^="variation_addon_mode"]').val(
+                addonQuantity === quantity ? 'food' : 'manual'
+            );
+            $(this).siblings('.variation-addon-quantity-badge').text(addonQuantity);
         });
     }
 
@@ -618,7 +622,10 @@
     $(document).on('click.variationAddon', '.addon-quantity-minus, .addon-quantity-plus', function() {
         var input = $(this).closest('.variation-addon-quantity').find('.variation-addon-input');
         var current = Math.max(1, parseInt(input.val(), 10) || 1);
-        var nextQuantity = Math.max(1, current + ($(this).hasClass('addon-quantity-plus') ? 1 : -1));
+        var nextQuantity = Math.max(
+            getFoodQuantity(),
+            current + ($(this).hasClass('addon-quantity-plus') ? 1 : -1)
+        );
         var checkbox = input.closest('.add-on-container').find('.variation-addon-checkbox');
         input.val(nextQuantity);
         checkbox.attr('data-quantity-mode', nextQuantity === getFoodQuantity() ? 'food' : 'manual');

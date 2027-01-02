@@ -129,7 +129,7 @@ class PosCartTest extends TestCase
         $this->assertSame($original, $this->session->get('cart')->all());
     }
 
-    public function testTwoFoodsCanHaveOneAddonAndCataloguePriceIsUsed(): void
+    public function testAddonQuantityCannotBeBelowFoodQuantity(): void
     {
         $request = Request::create('/pos/add-to-cart', 'POST', [
             'id' => 10, 'quantity' => 2, 'addon_id' => [1], 'addon-quantity1' => 1,
@@ -139,9 +139,9 @@ class PosCartTest extends TestCase
         $response = (new POSController())->addToCart($request);
         $this->assertIsArray($response->getData(true)['data']);
         $item = $this->session->get('cart')[0];
-        $this->assertSame([1], $item['add_on_qtys']);
-        $this->assertSame(['manual'], $item['add_on_quantity_modes']);
-        $this->assertSame(0.25, $item['addon_price']);
+        $this->assertSame([2], $item['add_on_qtys']);
+        $this->assertSame(['food'], $item['add_on_quantity_modes']);
+        $this->assertSame(0.5, $item['addon_price']);
     }
 
     public function testPricePreviewUsesSelectedAddonQuantityAndCataloguePrices(): void
@@ -153,7 +153,7 @@ class PosCartTest extends TestCase
         $request->setLaravelSession($this->session);
         $data = (new POSController())->variant_price($request)->getData(true);
         $this->assertArrayNotHasKey('error', $data);
-        $this->assertSame(10.25, (float) $data['price']);
+        $this->assertSame(10.5, (float) $data['price']);
         $this->assertFalse($this->session->has('cart'));
     }
 
@@ -168,7 +168,7 @@ class PosCartTest extends TestCase
         $this->assertArrayNotHasKey('price', $data);
     }
 
-    public function testManualAddonQuantitiesSurviveFoodQuantityChanges(): void
+    public function testManualAddonQuantitiesStayAtLeastFoodQuantity(): void
     {
         $item = $this->item();
         $item['quantity'] = 2;
@@ -182,13 +182,14 @@ class PosCartTest extends TestCase
             $response = (new POSController())->updateQuantity($request);
             $this->assertSame([], $response->getData(true));
             $item = $this->session->get('cart')[0];
-            $this->assertSame([1], $item['add_on_qtys']);
-            $this->assertSame([1, 1], array_column($item['variations'][0]['addons'], 'quantity'));
-            $this->assertSame(1.0, $item['addon_price']);
+            $expectedQuantity = $quantity;
+            $this->assertSame([$expectedQuantity], $item['add_on_qtys']);
+            $this->assertSame([$expectedQuantity, $expectedQuantity], array_column($item['variations'][0]['addons'], 'quantity'));
+            $this->assertSame(0.75 * $expectedQuantity, $item['addon_price']);
         }
     }
 
-    public function testLegacyIndependentQuantitiesRemainIndependent(): void
+    public function testLegacyIndependentQuantitiesStayAtLeastFoodQuantity(): void
     {
         $item = $this->item();
         $item['quantity'] = 2;
@@ -198,8 +199,8 @@ class PosCartTest extends TestCase
         }
         unset($addon);
         $item = (new PosCartService())->withQuantity($item, 4);
-        $this->assertSame([1], $item['add_on_qtys']);
-        $this->assertSame([1, 1], array_column($item['variations'][0]['addons'], 'quantity'));
+        $this->assertSame([4], $item['add_on_qtys']);
+        $this->assertSame([4, 4], array_column($item['variations'][0]['addons'], 'quantity'));
     }
 
     /** @dataProvider invalidQuantities */

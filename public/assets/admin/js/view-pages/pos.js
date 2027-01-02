@@ -53,6 +53,16 @@ function syncPOSAddonQuantities() {
             input.readOnly = false;
             return;
         }
+        if (addonQuantityEnabled) {
+            const currentQuantity = parseInt(input.value, 10) || quantity;
+            if (currentQuantity < quantity) {
+                input.value = quantity;
+                const mode = posAddonModeInput(input);
+                if (mode) mode.value = 'food';
+            }
+            input.readOnly = false;
+            return;
+        }
         const mode = posAddonModeInput(input);
         if (mode && mode.value === 'food') input.value = quantity;
         input.readOnly = false;

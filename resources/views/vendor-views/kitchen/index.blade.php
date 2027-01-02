@@ -9,25 +9,47 @@
     <script src="{{ dynamicAsset('public/assets/restaurant_panel/qz-tray.js') }}"></script>
 
     <style>
-        #pending .card-body {
-            background: #e2e3e5;
-        }
-
         .btn-style {
             padding: 5px 12px;
         }
 
-        #cooking .item-card-body {
-            background: #f9e2e4;
+        .kitchen-order-card {
+            --order-type-color: #6c757d;
+            --order-type-background: #f8f9fa;
+            --order-type-footer-background: #ffffff;
+            border: 2px solid var(--order-type-color);
+            border-top-width: 6px;
+            overflow: hidden;
         }
 
-        #cooking .card-body,
-        #cooking .card-header {
-            background: #f8d7da;
+        .kitchen-order-card.order-type-dine-in {
+            --order-type-color: #198754;
+            --order-type-background: #eaf7f0;
+            --order-type-footer-background: #f4fcf7;
         }
 
-        #ready .card-body {
-            background: #c3e6cb;
+        .kitchen-order-card.order-type-take-away {
+            --order-type-color: #b7791f;
+            --order-type-background: #fff7df;
+            --order-type-footer-background: #fffbef;
+        }
+
+        .kitchen-order-card.order-type-delivery {
+            --order-type-color: #0d6efd;
+            --order-type-background: #eaf3ff;
+            --order-type-footer-background: #f5f9ff;
+        }
+
+        .kitchen-order-card > .card-body {
+            background: var(--order-type-background);
+        }
+
+        .kitchen-order-card > .card-footer {
+            background: var(--order-type-footer-background);
+        }
+
+        .kitchen-order-type-label {
+            color: var(--order-type-color);
         }
 
         .accordion-toggle {
@@ -51,19 +73,16 @@
         @keyframes cardPulseGlow {
             0% {
                 box-shadow: 0 0 20px 5px rgba(255, 193, 7, 0.9);
-                border: 2px solid #ffc107;
                 transform: scale(1.02);
             }
 
             50% {
                 box-shadow: 0 0 15px 3px rgba(255, 193, 7, 0.6);
-                border: 2px solid #ffc107;
                 transform: scale(1.01);
             }
 
             100% {
                 box-shadow: none;
-                border: 1px solid rgba(0, 0, 0, 0.125);
                 transform: scale(1);
             }
         }

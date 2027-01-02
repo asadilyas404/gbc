@@ -54,13 +54,13 @@ class PosCartService
         }
     }
 
-    private function addonQuantity($value): int
+    private function addonQuantity($value, int $minimum = 1): int
     {
         $quantity = $this->nonnegative($value, 'addon_quantity');
         if ($quantity < 1 || floor($quantity) !== $quantity) {
             throw ValidationException::withMessages(['addon_quantity' => 'Add-on quantity must be a positive whole number.']);
         }
-        return (int) $quantity;
+        return max($minimum, (int) $quantity);
     }
 
     public function withQuantity(array $item, int $quantity): array
@@ -82,7 +82,7 @@ class PosCartService
                     ? (float) $value
                     : (float) $oldQuantity;
 
-                return max(1, (int) round($baseQuantity * $ratio));
+                return max($quantity, (int) round($baseQuantity * $ratio));
             };
         } else {
             // With the controls disabled, every add-on must always match the
@@ -129,7 +129,9 @@ class PosCartService
             if (!$addon) {
                 throw ValidationException::withMessages(['addon' => 'A selected add-on is no longer available. Remove it and select it again.']);
             }
-            $resolvedQuantity = $addonQuantityEnabled ? $this->addonQuantity($selectedQuantity) : $quantity;
+            $resolvedQuantity = $addonQuantityEnabled
+                ? $this->addonQuantity($selectedQuantity, $quantity)
+                : $quantity;
             return ['id' => $addon->id, 'name' => $addon->name,
                 'price' => $this->nonnegative($addon->price, 'addon_price'),
                 'quantity' => $resolvedQuantity,

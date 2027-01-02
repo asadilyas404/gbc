@@ -144,6 +144,21 @@ class PosCartTest extends TestCase
         $this->assertSame(0.5, $item['addon_price']);
     }
 
+    public function testAddonQuantityAboveFoodQuantityIsPreserved(): void
+    {
+        $request = Request::create('/pos/add-to-cart', 'POST', [
+            'id' => 10, 'quantity' => 2, 'addon_id' => [1], 'addon-quantity1' => 3,
+            'product_discount' => 0, 'product_discount_type' => 'amount',
+        ]);
+        $request->setLaravelSession($this->session);
+        $response = (new POSController())->addToCart($request);
+        $this->assertIsArray($response->getData(true)['data']);
+        $item = $this->session->get('cart')[0];
+        $this->assertSame([3], $item['add_on_qtys']);
+        $this->assertSame(['manual'], $item['add_on_quantity_modes']);
+        $this->assertSame(0.75, $item['addon_price']);
+    }
+
     public function testPricePreviewUsesSelectedAddonQuantityAndCataloguePrices(): void
     {
         $request = Request::create('/pos/variant-price', 'POST', [

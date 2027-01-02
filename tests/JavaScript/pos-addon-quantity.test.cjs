@@ -12,8 +12,14 @@ for (const view of ['_quick-view-data', '_quick-view-cart-item']) {
     const template = fs.readFileSync(path.join(root, `resources/views/vendor-views/pos/${view}.blade.php`), 'utf8');
     test(`${view}: enabled add-on quantities cannot be below food quantity`, () => {
         assert.match(template, /Math\.max\(quantity, Math\.round\(current \* ratio\)\)/);
-        assert.match(template, /Math\.max\(\s*getFoodQuantity\(\),\s*current \+/);
+        assert.match(template, /var foodQuantity = getFoodQuantity\(\);/);
+        assert.match(template, /current \+ \(\$\(this\)\.hasClass\('addon-quantity-plus'\) \? foodQuantity : -foodQuantity\)/);
         assert.match(template, /Math\.max\(quantity, parseInt\(\$\(this\)\.val\(\), 10\) \|\| quantity\)/);
+
+        const scale = (current, previousQuantity, quantity) =>
+            Math.max(quantity, Math.round(current * (quantity / previousQuantity)));
+        assert.equal(scale(3, 1, 2), 6);
+        assert.equal(scale(6, 2, 1), 3);
 
         const quantity = { value: '2' };
         const modes = {};

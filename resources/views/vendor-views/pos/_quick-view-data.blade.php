@@ -622,15 +622,16 @@
     $(document).on('click.variationAddon', '.addon-quantity-minus, .addon-quantity-plus', function() {
         var input = $(this).closest('.variation-addon-quantity').find('.variation-addon-input');
         var current = Math.max(1, parseInt(input.val(), 10) || 1);
+        var foodQuantity = getFoodQuantity();
         var nextQuantity = Math.max(
-            getFoodQuantity(),
-            current + ($(this).hasClass('addon-quantity-plus') ? 1 : -1)
+            foodQuantity,
+            current + ($(this).hasClass('addon-quantity-plus') ? foodQuantity : -foodQuantity)
         );
         var checkbox = input.closest('.add-on-container').find('.variation-addon-checkbox');
         input.val(nextQuantity);
-        checkbox.attr('data-quantity-mode', nextQuantity === getFoodQuantity() ? 'food' : 'manual');
+        checkbox.attr('data-quantity-mode', nextQuantity === foodQuantity ? 'food' : 'manual');
         input.closest('.add-on-container').find('input[name^="variation_addon_mode"]').val(
-            nextQuantity === getFoodQuantity() ? 'food' : 'manual'
+            nextQuantity === foodQuantity ? 'food' : 'manual'
         );
         input.siblings('.variation-addon-quantity-badge').text(nextQuantity);
         calculateTotal();

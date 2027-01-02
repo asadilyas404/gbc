@@ -31,7 +31,11 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        $schedule->job(new SyncOrdersJob)->everyMinute()->withoutOverlapping();
+        // Always enqueue order sync on the database queue. This prevents a
+        // cached QUEUE_CONNECTION=sync value from running the full sync inline
+        // inside schedule:run. Five minutes is enough to protect the short
+        // enqueue operation while keeping crash recovery bounded.
+        $schedule->job(new SyncOrdersJob, null, 'database')->everyMinute()->withoutOverlapping(5);
         $schedule->job(new SyncCallCenterJob)->everyMinute()->withoutOverlapping();
         $schedule->job(new SyncBranchesRestaurantsJob)->everyTwoHours();
         $schedule->job(new SyncEmployeesJob)->everyFourHours();

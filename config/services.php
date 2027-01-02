@@ -39,7 +39,11 @@ return [
     'live_server' => [
         'url' => env('LIVE_SERVER_API_URL', 'https://malekalpizza.sufratalmalek.com/api/v1'),
         'token' => env('SYNC_API_TOKEN'),
-        'timeout' => env('LIVE_SERVER_API_TIMEOUT', 60), // seconds
+        'timeout' => env('LIVE_SERVER_API_TIMEOUT', 30), // total request timeout in seconds
+        'connect_timeout' => env('LIVE_SERVER_API_CONNECT_TIMEOUT', 10), // DNS/TCP connect timeout in seconds
+        'retry_times' => env('LIVE_SERVER_API_RETRIES', 3), // total attempts, including the first request
+        'retry_sleep' => env('LIVE_SERVER_API_RETRY_SLEEP', 1000), // milliseconds between attempts
+        'verify_ssl' => env('LIVE_SERVER_API_VERIFY_SSL', true),
         'restaurant_id' => env('RESTAURANT_ID')
     ],
 

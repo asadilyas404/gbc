@@ -18,6 +18,7 @@ class OrderSyncController extends Controller
      */
     public function syncBulk(Request $request)
     {
+        $startedAt = microtime(true);
         $validator = Validator::make($request->all(), [
             'orders' => 'nullable|array',
             'orders.*.order' => 'required|array',
@@ -34,7 +35,7 @@ class OrderSyncController extends Controller
             ], 422);
         }
 
-        $orders = $request->input('orders');
+        $orders = $request->input('orders', []);
         $shiftSessions = $request->input('shift_sessions', []);
         $syncedCount = 0;
         $failedCount = 0;
@@ -50,6 +51,10 @@ class OrderSyncController extends Controller
             foreach ($orders as $data) {
                 try {
                     $data['order'] = $this->withoutOraclePaginationColumn($data['order']);
+                    // An accepted branch upload is already present on the
+                    // destination. Do not let the live scheduler upload it
+                    // back to the same endpoint as a pending source row.
+                    $data['order']['is_pushed'] = 'Y';
 
                     DB::connection('oracle')->transaction(function () use ($data, &$orderIds, &$syncedCount, &$driverEvents) {
                         DB::connection('oracle')
@@ -108,6 +113,7 @@ class OrderSyncController extends Controller
                 foreach ($shiftSessions as $session) {
                     try {
                         $session = $this->withoutOraclePaginationColumn($session);
+                        $session['is_pushed'] = 'Y';
 
                         DB::connection('oracle')
                             ->table('shift_sessions')
@@ -155,7 +161,8 @@ class OrderSyncController extends Controller
                 'shift_sessions_total' => count($shiftSessions),
                 'shift_sessions_synced' => $shiftSyncedCount,
                 'shift_sessions_failed' => $shiftFailedCount,
-                'shift_session_ids' => $shiftSessionIds
+                'shift_session_ids' => $shiftSessionIds,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ]);
 
             return response()->json([
@@ -168,7 +175,8 @@ class OrderSyncController extends Controller
                 'shift_sessions_total' => count($shiftSessions),
                 'shift_sessions_synced' => $shiftSyncedCount,
                 'shift_sessions_failed' => $shiftFailedCount,
-                'shift_session_ids' => $shiftSessionIds
+                'shift_session_ids' => $shiftSessionIds,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ], 200);
 
         } catch (\Exception $e) {
@@ -222,6 +230,7 @@ class OrderSyncController extends Controller
 
         try {
             $data['order'] = $this->withoutOraclePaginationColumn($data['order']);
+            $data['order']['is_pushed'] = 'Y';
 
             DB::connection('oracle')
                 ->table('orders')
@@ -263,6 +272,7 @@ class OrderSyncController extends Controller
             if (!empty($shiftSessions)) {
                 foreach ($shiftSessions as $session) {
                     $session = $this->withoutOraclePaginationColumn($session);
+                    $session['is_pushed'] = 'Y';
 
                     DB::connection('oracle')
                         ->table('shift_sessions')

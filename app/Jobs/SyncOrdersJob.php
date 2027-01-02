@@ -7,20 +7,23 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use App\Jobs\Middleware\SyncOrdersWithoutOverlapping;
 
 class SyncOrdersJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     private const BATCH_SIZE = 50;
+    private const OVERLAP_LOCK_EXPIRY = 600;
 
     public $tries = 3;
-    public $timeout = 240;
+    public $timeout = 180;
     public $backoff = [10, 30, 60];
 
     private const SYNC_ENTITY_TYPES = [
@@ -28,19 +31,37 @@ class SyncOrdersJob implements ShouldQueue
         'shift_sessions',
     ];
 
+    public function __construct()
+    {
+        // Keep every dispatch path on the durable queue, even when a stale
+        // CLI config cache still says QUEUE_CONNECTION=sync.
+        $this->onConnection('database')->onQueue('default');
+    }
+
     public function middleware()
     {
         return [
-            (new WithoutOverlapping(
-                'sync-orders-' . (string) config('constants.branch_id', 'unknown')
-            ))
-                ->releaseAfter(15)
-                ->expireAfter(600),
+            new SyncOrdersWithoutOverlapping(
+                self::overlapLockKey(),
+                self::OVERLAP_LOCK_EXPIRY
+            ),
         ];
+    }
+
+    public static function overlapLockKey(): string
+    {
+        return 'laravel-queue-overlap:' . static::class . ':sync-orders-' .
+            (string) config('constants.branch_id', 'unknown');
+    }
+
+    public static function schedulerLockKey(): string
+    {
+        return 'framework/schedule-' . sha1(static::class);
     }
 
     public function handle()
     {
+        $startedAt = microtime(true);
         set_time_limit($this->timeout + 30);
         $oracle = DB::connection('oracle');
 
@@ -63,7 +84,10 @@ class SyncOrdersJob implements ShouldQueue
             ->get();
 
         if ($orders->isEmpty() && $shiftSessions->isEmpty()) {
-            Log::info('No orders or shift sessions to sync');
+            Log::info('No orders or shift sessions to sync', [
+                'duration_ms' => $this->durationMilliseconds($startedAt),
+                'branch_id' => config('constants.branch_id'),
+            ]);
             $this->updateLastSyncedRunAt('last_sync_run_at');
             return;
         }
@@ -82,13 +106,32 @@ class SyncOrdersJob implements ShouldQueue
         Log::info('SyncOrdersJob sending batch', [
             'orders_count' => count($orderPayload),
             'shift_sessions_count' => count($shiftPayload),
+            'branch_id' => config('constants.branch_id'),
         ]);
 
         try {
-            $response = Http::timeout(config('services.live_server.timeout', 60))
+            $response = Http::timeout((int) config('services.live_server.timeout', 30))
                 ->withToken(config('services.live_server.token'))
-                ->withoutVerifying()
-                ->retry(3, 1000)
+                ->withOptions([
+                    'verify' => (bool) config('services.live_server.verify_ssl', true),
+                    'connect_timeout' => (int) config('services.live_server.connect_timeout', 10),
+                ])
+                ->retry(
+                    max(1, (int) config('services.live_server.retry_times', 3)),
+                    max(0, (int) config('services.live_server.retry_sleep', 1000)),
+                    function ($exception) {
+                        if ($exception instanceof ConnectionException) {
+                            return true;
+                        }
+
+                        if ($exception instanceof RequestException && $exception->response) {
+                            return in_array($exception->response->status(), [408, 429], true)
+                                || $exception->response->serverError();
+                        }
+
+                        return false;
+                    }
+                )
                 ->post(config('services.live_server.url') . '/orders/sync-bulk', [
                     'orders' => $orderPayload,
                     'shift_sessions' => $shiftPayload,
@@ -130,27 +173,21 @@ class SyncOrdersJob implements ShouldQueue
                     || (int) $responseData['shift_sessions_synced'] === count($shiftSessionIds))
         );
 
-        if (!empty($successfulOrderIds)) {
-            $oracle->table('orders')
-                ->whereIn('id', $successfulOrderIds)
-                ->update(['is_pushed' => 'Y']);
-        }
+        $successfulOrderRows = $this->successfulRows($orderPayload, $successfulOrderIds);
+        $successfulShiftSessionRows = $this->successfulRows($shiftPayload, $successfulShiftSessionIds, 'session_id');
 
-        if (!empty($successfulShiftSessionIds)) {
-            $oracle->table('shift_sessions')
-                ->whereIn('session_id', $successfulShiftSessionIds)
-                ->update(['is_pushed' => 'Y']);
-        }
+        $markedOrderRows = $this->markOrdersPushed($oracle, $successfulOrderRows);
+        $markedShiftSessionRows = $this->markShiftSessionsPushed($oracle, $successfulShiftSessionRows);
 
         $failedOrders = (int) ($responseData['failed'] ?? 0);
         $failedShiftSessions = (int) ($responseData['shift_sessions_failed'] ?? 0);
 
         $this->updateSyncState(
-            $this->successfulRows($orderPayload, $successfulOrderIds),
+            $markedOrderRows,
             'orders'
         );
         $this->updateSyncState(
-            $this->successfulRows($shiftPayload, $successfulShiftSessionIds, 'session_id'),
+            $markedShiftSessionRows,
             'shift_sessions'
         );
 
@@ -164,7 +201,7 @@ class SyncOrdersJob implements ShouldQueue
 
             if (!empty($successfulOrderIds) || !empty($successfulShiftSessionIds)) {
                 if ($this->hasPendingRecords($oracle)) {
-                    self::dispatch()->onConnection('database')->delay(now()->addSecond());
+                    self::dispatch()->onConnection('database')->onQueue($this->queue)->delay(now()->addSecond());
                 }
 
                 return;
@@ -176,15 +213,93 @@ class SyncOrdersJob implements ShouldQueue
         Log::info('SyncOrdersJob batch synced successfully', [
             'orders_count' => count($successfulOrderIds),
             'shift_sessions_count' => count($successfulShiftSessionIds),
+            'duration_ms' => $this->durationMilliseconds($startedAt),
+            'branch_id' => config('constants.branch_id'),
         ]);
 
         if ($this->hasPendingRecords($oracle)) {
-            self::dispatch()->onConnection('database')->delay(now()->addSecond());
+            self::dispatch()->onConnection('database')->onQueue($this->queue)->delay(now()->addSecond());
             return;
         }
 
         $this->updateLastSyncedRunAt('last_sync_run_at');
-        Log::info('SyncOrdersJob completed; no pending records remain');
+        Log::info('SyncOrdersJob completed; no pending records remain', [
+            'duration_ms' => $this->durationMilliseconds($startedAt),
+            'branch_id' => config('constants.branch_id'),
+        ]);
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        Log::error('SyncOrdersJob permanently failed after retries', [
+            'error' => $exception->getMessage(),
+            'branch_id' => config('constants.branch_id'),
+        ]);
+    }
+
+    private function durationMilliseconds(float $startedAt): int
+    {
+        return (int) round((microtime(true) - $startedAt) * 1000);
+    }
+
+    private function markOrdersPushed($oracle, array $rows): array
+    {
+        $marked = [];
+
+        foreach ($rows as $row) {
+            $order = $row['order'] ?? [];
+            $id = $order['id'] ?? null;
+
+            if ($id === null) {
+                continue;
+            }
+
+            $query = $oracle->table('orders')->where('id', $id);
+            $this->constrainToPayloadVersion($query, $order);
+
+            if ($query->update(['is_pushed' => 'Y']) === 0) {
+                Log::warning('Order sync accepted, but local order changed before acknowledgment; leaving it pending', [
+                    'order_id' => (string) $id,
+                ]);
+            } else {
+                $marked[] = $row;
+            }
+        }
+
+        return $marked;
+    }
+
+    private function markShiftSessionsPushed($oracle, array $rows): array
+    {
+        $marked = [];
+
+        foreach ($rows as $row) {
+            $id = $row['session_id'] ?? null;
+
+            if ($id === null) {
+                continue;
+            }
+
+            $query = $oracle->table('shift_sessions')->where('session_id', $id);
+            $this->constrainToPayloadVersion($query, $row);
+
+            if ($query->update(['is_pushed' => 'Y']) === 0) {
+                Log::warning('Shift session sync accepted, but local session changed before acknowledgment; leaving it pending', [
+                    'session_id' => (string) $id,
+                ]);
+            } else {
+                $marked[] = $row;
+            }
+        }
+
+        return $marked;
+    }
+
+    private function constrainToPayloadVersion($query, array $payload): void
+    {
+        if (array_key_exists('updated_at', $payload) && $payload['updated_at'] !== null) {
+            $query->where('updated_at', $payload['updated_at']);
+        }
     }
 
     private function buildOrderPayload($orders, $oracle): array

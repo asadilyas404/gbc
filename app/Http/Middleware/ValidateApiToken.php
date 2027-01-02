@@ -25,10 +25,10 @@ class ValidateApiToken
 
         $expectedToken = config('services.sync_api.token');
 
-        if (empty($token) || $token != $expectedToken) {
+        if (empty($token) || empty($expectedToken) || !hash_equals((string) $expectedToken, (string) $token)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthorized. Invalid API token: ' . $token . ' & ' . $expectedToken
+                'message' => 'Unauthorized. Invalid API token.'
             ], 401);
         }
 
